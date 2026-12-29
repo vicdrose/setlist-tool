@@ -1,0 +1,48 @@
+# Set List Tool
+
+A derivative of `RC-505/index.html`, built in this parent folder as the RC-505 companion's setlist-focused successor. The original `RC-505/` folder is untouched.
+
+## Start it
+
+Double-click **`start.cmd`**, or run `node server.js` in this folder and open **http://localhost:3000**.
+
+`RC-505/` is connected automatically — there is no folder picker and no manual manifest step. `server.js` scans `RC-505/` live on every catalog request and streams the WAVs; hit **Refresh** in the header after adding new dumps. Tone.js 14.7.77 is vendored in `vendor/Tone.js`, so it works completely offline.
+
+## GitHub Pages
+
+Published at **https://vicdrose.github.io/setlist-tool/** from the `main` branch (root directory). Because GitHub Pages has a 1 GB published-site limit, only **`RC-505/faves combined/`** (~319 MB) is committed here; the rest of the local collection stays out via `.gitignore` and is still available locally with `start.cmd`.
+
+`catalog.json` is generated automatically by `.github/workflows/update-catalog.yml` (via `node generate-catalog.js`) whenever `RC-505/**` changes. The page prefers the live `api/catalog` from `server.js` locally and falls back to `catalog.json` on Pages.
+
+## Features
+
+- **Beat browser:** defaults to `faves combined`, filter by date or text, click a beat to audition it, ↑/↓ and Random navigation.
+- **Set list:** collapsible ▶/▼ section above the Beat Browser; `+ Set` appends beats in order; drag rows or use ↑/↓ to reorder; click a row to load it; **Play Set** plays through the list with automatic advance when each beat ends; **Loop set**, Import/Export JSON, and automatic browser-local persistence.
+- **Carried over from the RC-505 tool:** 5-stem synced Tone.js playback, per-track volume/mute/solo/filter/delay/reverb + master volume/FX, tempo slider, seekable progress bar, and Novation Launch Control XL (factory Template 1) Web MIDI mapping. Full-width Master (with MIDI Controller underneath) sits above the five full-width track strips.
+
+## Folder layout expected
+
+```
+<this folder>/
+  index.html
+  server.js
+  start.cmd
+  vendor/Tone.js
+  RC-505/
+    <date folder>/
+      WAVE/
+        001_1/001_1.WAV   (or loose 001_1.WAV)
+        001_2/001_2.WAV
+        ...
+```
+
+Beat/stem folders or files named `<beat>_<stem>` (or `<beat>-<stem>`) are grouped into beats of up to 5 stems. Dumps that hold `<beat>_<stem>` folders directly (like `WAVE - favs 2 bkup`) are also recognized.
+
+## Shortcuts
+
+| Key | Action |
+| --- | --- |
+| Space | Play set / Stop |
+| ↑ / ↓ | Previous / next beat in browser |
+| R | Random beat |
+| N / P | Next / previous setlist item (while playing a set) |

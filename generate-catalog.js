@@ -1,0 +1,103 @@
+// generate-catalog.js
+//
+// Generates catalog.json for the static GitHub Pages deployment by scanning
+// whatever RC-505/ folders are present in this repo (only "faves combined"
+// is committed). Runs automatically in GitHub Actions whenever RC-505/ changes
+// and can also be run locally with: node generate-catalog.js
+
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = __dirname;
+const RC505_DIR = path.join(ROOT, 'RC-505');
+const OUTPUT = path.join(ROOT, 'catalog.json');
+const NUM_TRACKS = 5;
+const STEM_PATTERN = /^(\d{1,3})[-_](\d+)$/;
+const STEM_FILE_PATTERN = /^(\d{1,3})[-_](\d+)\.wav$/i;
+
+function isInside(base, target){
+  const rel = path.relative(base, target);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+function urlPath(relFromRoot){
+  return relFromRoot.split(path.sep).map(encodeURIComponent).join('/');
+}
+
+function firstWav(dirPath){
+  try {
+    const name = fs.readdirSync(dirPath).find(f => f.toLowerCase().endsWith('.wav'));
+    return name || null;
+  } catch(e){ return null; }
+}
+
+function scanStems(dirPath){
+  const beats = new Map();
+  for(const entry of fs.readdirSync(dirPath, { withFileTypes:true })){
+    let found = null;
+    if(entry.isDirectory()){
+      const m = entry.name.match(STEM_PATTERN);
+      if(m){
+        const stemNum = parseInt(m[2], 10);
+        if(stemNum >= 1 && stemNum <= NUM_TRACKS){
+          const wav = firstWav(path.join(dirPath, entry.name));
+          if(wav) found = { beat:m[1], stemNum, rel:path.join(path.relative(ROOT, dirPath), entry.name, wav), name:`${entry.name}/${wav}` };
+        }
+      }
+    } else if(entry.isFile()){
+      const m = entry.name.match(STEM_FILE_PATTERN);
+      if(m){
+        const stemNum = parseInt(m[2], 10);
+        if(stemNum >= 1 && stemNum <= NUM_TRACKS){
+          found = { beat:m[1], stemNum, rel:path.join(path.relative(ROOT, dirPath), entry.name), name:entry.name };
+        }
+      }
+    }
+    if(!found) continue;
+    if(!beats.has(found.beat)){
+      beats.set(found.beat, { stems:Array(NUM_TRACKS).fill(null), names:Array(NUM_TRACKS).fill('') });
+    }
+    const b = beats.get(found.beat);
+    b.stems[found.stemNum - 1] = urlPath(found.rel);
+    b.names[found.stemNum - 1] = found.name;
+  }
+  return beats;
+}
+
+function main(){
+  // Optional filter: node generate-catalog.js "faves combined"
+  const only = process.argv[2]
+    ? new Set(process.argv[2].split(',').map(s => s.trim().toLowerCase()))
+    : null;
+  const beats = [];
+  if(fs.existsSync(RC505_DIR)){
+    for(const entry of fs.readdirSync(RC505_DIR, { withFileTypes:true })){
+      if(!entry.isDirectory()) continue;
+      if(only && !only.has(entry.name.toLowerCase())) continue;
+      const dateDir = path.join(RC505_DIR, entry.name);
+      let inner;
+      try { inner = fs.readdirSync(dateDir, { withFileTypes:true }); } catch(e){ continue; }
+      const wave = inner.find(e => e.isDirectory() && e.name.toLowerCase() === 'wave');
+      const hasDirectStems = inner.some(e =>
+        (e.isDirectory() && STEM_PATTERN.test(e.name)) ||
+        (e.isFile() && STEM_FILE_PATTERN.test(e.name)));
+      const target = wave ? path.join(dateDir, wave.name) : (hasDirectStems ? dateDir : null);
+      if(!target || !isInside(ROOT, target)) continue;
+      try {
+        const found = scanStems(target);
+        for(const [beatNum, b] of found.entries()){
+          beats.push({ date:entry.name, beat:beatNum, stems:b.stems, names:b.names });
+        }
+      } catch(e){ console.warn(`Skipping ${entry.name}: ${e.message}`); }
+    }
+  }
+  beats.sort((a,b) =>
+    a.date.localeCompare(b.date, undefined, { numeric:true }) ||
+    a.beat.localeCompare(b.beat, undefined, { numeric:true }));
+
+  const catalog = { root:'RC-505', dates:[...new Set(beats.map(b => b.date))], beats };
+  fs.writeFileSync(OUTPUT, JSON.stringify(catalog));
+  console.log(`Wrote catalog.json — ${catalog.beats.length} beat(s) in ${catalog.dates.length} date folder(s): ${catalog.dates.join(', ')}`);
+}
+
+main();

@@ -1,0 +1,4 @@
+# Only publish "faves combined" — the rest of the local RC-505 collection
+# (2 GB+) stays out of this repo and out of GitHub Pages.
+RC-505/*
+!RC-505/faves combined/
