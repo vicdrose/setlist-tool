@@ -530,7 +530,7 @@ async function loadCatalog(){
   const dates = [...new Set([...(data.dates || catalog.map(c => c.date)), ...catalog.filter(c => c.imported).map(c => c.date)])];
   $('folderStatus').textContent = `${data.root || 'RC-505'}/`;
   $('dateSelect').innerHTML = dates.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(folderLabel(d))}</option>`).join('');
-  const preferred = [DEFAULT_DATE, 'imported beats', 'downloaded singles', IMPORT_DATE];
+  const preferred = [DEFAULT_DATE, 'imported beats', 'singles', IMPORT_DATE];
   const defaultDate = preferred.map(p => dates.find(d => d.toLowerCase() === p.toLowerCase())).find(Boolean) || dates[0] || '';
   currentDate = dates.includes(currentDate) ? currentDate : (defaultDate || '');
   $('dateSelect').value = currentDate;
@@ -545,7 +545,7 @@ async function loadCatalog(){
   updateTransportButtons();
 
   if(catalog.length === 0){
-    setStatus('<span class="warn">No beats found in RC-505/. Add a dated stem dump (WAVE/&lt;beat&gt;_&lt;stem&gt;) or drop audio files into <span class="hi">RC-505/imported beats</span> / <span class="hi">RC-505/downloaded singles</span>, then hit Refresh.</span>');
+    setStatus('<span class="warn">No beats found in RC-505/. Add a dated stem dump (WAVE/&lt;beat&gt;_&lt;stem&gt;) or drop audio files into <span class="hi">RC-505/imported beats</span> / <span class="hi">RC-505/singles</span>, then hit Refresh.</span>');
   } else {
     setStatus('<span class="ok">Connected to RC-505/</span> — ready to play.');
     if(!loadedKey){
@@ -648,7 +648,7 @@ async function importAudioFiles(fileList){
     renderBeatList();
     toggleSetlist(true);
     await loadBeatByKey(beatKey(firstEntry.date, firstEntry.beat), { index:-1, autoPlay:false, mode:false });
-    setStatus(`<span class="ok">Imported ${added} beat(s)</span> locally (saved in this browser) and added them to the set list. For beats you want in the GitHub repo, drop files into <span class="hi">RC-505/imported beats/</span> or <span class="hi">RC-505/downloaded singles/</span> and hit Refresh.`);
+    setStatus(`<span class="ok">Imported ${added} beat(s)</span> locally (saved in this browser) and added them to the set list. For beats you want in the GitHub repo, drop files into <span class="hi">RC-505/imported beats/</span> or <span class="hi">RC-505/singles/</span> and hit Refresh.`);
   }
 }
 
@@ -695,7 +695,7 @@ async function deleteImportedBeat(key){
     const opt = $('dateSelect').querySelector(`option[value="${IMPORT_DATE}"]`);
     if(opt) opt.remove();
     if($('dateSelect').value === IMPORT_DATE){
-      const fallback = [DEFAULT_DATE, 'imported beats', 'downloaded singles'].map(p => [...$('dateSelect').options].find(o => o.value.toLowerCase() === p.toLowerCase())?.value).find(Boolean) || $('dateSelect').options[0]?.value || '';
+      const fallback = [DEFAULT_DATE, 'imported beats', 'singles'].map(p => [...$('dateSelect').options].find(o => o.value.toLowerCase() === p.toLowerCase())?.value).find(Boolean) || $('dateSelect').options[0]?.value || '';
       $('dateSelect').value = fallback;
       currentDate = fallback;
     }

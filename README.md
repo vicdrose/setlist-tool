@@ -10,15 +10,15 @@ Double-click **`start.cmd`**, or run `node server.js` in this folder and open **
 
 ## GitHub Pages
 
-Published at **https://vicdrose.github.io/setlist-tool/** from the `main` branch (root directory). Because GitHub Pages has a 1 GB published-site limit, only the selected RC-505 folders committed in this repo are published (currently **`faves combined/`**, plus **`imported beats/`** and **`downloaded singles/`** for single-track audio). The rest of the local collection stays out via `.gitignore` and is still available locally with `start.cmd`.
+Published at **https://vicdrose.github.io/setlist-tool/** from the `main` branch (root directory). Because GitHub Pages has a 1 GB published-site limit, only the selected RC-505 folders committed in this repo are published (currently **`faves combined/`**, plus **`imported beats/`** and **`singles/`** for single-track audio). The rest of the local collection stays out via `.gitignore` and is still available locally with `start.cmd`.
 
 `catalog.json` is generated automatically by `.github/workflows/update-catalog.yml` (via `node generate-catalog.js`) whenever `RC-505/**` changes. The page prefers the live `api/catalog` from `server.js` locally and falls back to `catalog.json` on Pages.
 
 ## Features
 
-- **Beat browser:** folder-based (no "All dates"). Pick a folder like `faves combined`, `imported beats`, or `downloaded singles`, filter by text, click a beat to audition it, ↑/↓ and Random navigation.
+- **Beat browser:** folder-based (no "All dates"). Pick a folder like `faves combined`, `imported beats`, or `singles`, filter by text, click a beat to audition it, ↑/↓ and Random navigation.
 - **Set list:** collapsible ▶/▼ section above the Beat Browser; `+ Set` appends beats in order; drag rows or use ↑/↓ to reorder; click a row to load it; **Play Set** plays through the list with automatic advance when each beat ends; **Loop set**, Import/Export JSON, and automatic browser-local persistence.
-- **Repo-backed single-track folders:** drop audio files (WAV/MP3/OGG/M4A/AAC/FLAC/WebM/AIFF) into `RC-505/imported beats/` or `RC-505/downloaded singles/`, hit **Refresh** (or regenerate `catalog.json`), and they show up as 1-track beats you can add to the set list like any other beat. Commit/push those files to grow the library on GitHub over time.
+- **Repo-backed single-track folders:** drop audio files (WAV/MP3/OGG/M4A/AAC/FLAC/WebM/AIFF) into `RC-505/imported beats/` or `RC-505/singles/`, hit **Refresh** (or regenerate `catalog.json`), and they show up as 1-track beats you can add to the set list like any other beat. Commit/push those files to grow the library on GitHub over time.
 - **+ Local Import:** (or drag-and-drop audio files anywhere on the page) imports a file as a 1-track beat saved only in this browser's IndexedDB (not added to the repo). Useful for quick tryouts; delete with `×`.
 - **Loop Region:** waveform editor with draggable START/END handles (or exact second inputs) to trim the looping section of any beat — especially useful for imported/single-track beats that aren't clean loops. Loop points are applied live to all loaded stems, saved per beat, and used for auto-advance and progress.
 - **Carried over from the RC-505 tool:** 5-stem synced Tone.js playback, per-track volume/mute/solo/filter/delay/reverb + master volume/FX, tempo slider, seekable progress bar, and Novation Launch Control XL (factory Template 1) Web MIDI mapping. Full-width Master (with MIDI Controller underneath) sits above the five full-width track strips; a one-track beat switches the mixer to a single full-width track player.
@@ -39,12 +39,12 @@ Published at **https://vicdrose.github.io/setlist-tool/** from the `main` branch
         ...
     imported beats/                 (single-track beats; grows over time)
       my loop.wav
-    downloaded singles/             (single-track DJ singles; grows over time)
+    singles/             (single-track DJ singles; grows over time)
       some song.mp3
 ```
 
 - **RC-505 stem folders:** Beat/stem folders or files named `<beat>_<stem>` (or `<beat>-<stem>`) are grouped into beats of up to 5 stems. Dumps that hold `<beat>_<stem>` folders directly (like `WAVE - favs 2 bkup`) are also recognized.
-- **Single-track folders:** Any other audio files placed directly inside a folder under `RC-505/` (like `imported beats/` or `downloaded singles/`) are listed as 1-track beats. This is the easy way to grow a library in the repo.
+- **Single-track folders:** Any other audio files placed directly inside a folder under `RC-505/` (like `imported beats/` or `singles/`) are listed as 1-track beats. This is the easy way to grow a library in the repo.
 
 ## Shortcuts
 

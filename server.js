@@ -131,7 +131,7 @@ function scanCatalog(){
       continue;
     }
 
-    // Plain audio folder (e.g. "imported beats", "downloaded singles") — each file is a single-track beat.
+    // Plain audio folder (e.g. "imported beats", "singles") — each file is a single-track beat.
     try { beats.push(...scanAudioFolder(dateDir, entry.name)); }
     catch(e){ console.warn(`Skipping ${entry.name}: ${e.message}`); }
   }
@@ -141,7 +141,7 @@ function scanCatalog(){
   const dates = [];
   for(const b of beats){ if(!dates.includes(b.date)) dates.push(b.date); }
   // Keep known/empty repo folders visible so users can discover where to drop files.
-  for(const name of ['faves combined', 'imported beats', 'downloaded singles']){
+  for(const name of ['faves combined', 'imported beats', 'singles']){
     const dir = path.join(RC505_DIR, name);
     if(fs.existsSync(dir) && fs.statSync(dir).isDirectory() && !dates.includes(name)) dates.push(name);
   }
