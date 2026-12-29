@@ -172,7 +172,7 @@
       <h1>Set List Tool</h1>
     </div>
     <div class="header-actions">
-      <button id="refreshBtn" class="small" title="Re-scan RC-505 folder">Refresh</button>
+      <button id="refreshBtn" class="small" title="Re-scan RC-505 folders">Refresh</button>
       <span class="muted" id="folderStatus">loading RC-505/…</span>
     </div>
   </header>
@@ -529,12 +529,12 @@ async function loadCatalog(){
 
   const dates = [...new Set([...(data.dates || catalog.map(c => c.date)), ...catalog.filter(c => c.imported).map(c => c.date)])];
   $('folderStatus').textContent = `${data.root || 'RC-505'}/`;
-  $('dateSelect').innerHTML = `<option value="__all__">All dates</option>` +
-    dates.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d === IMPORT_DATE ? 'Imported Beats' : d)}</option>`).join('');
-  const defaultDate = dates.find(d => d.toLowerCase() === DEFAULT_DATE) || '__all__';
-  currentDate = dates.includes(currentDate) ? currentDate : defaultDate;
+  $('dateSelect').innerHTML = dates.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(folderLabel(d))}</option>`).join('');
+  const preferred = [DEFAULT_DATE, 'imported beats', 'downloaded singles', IMPORT_DATE];
+  const defaultDate = preferred.map(p => dates.find(d => d.toLowerCase() === p.toLowerCase())).find(Boolean) || dates[0] || '';
+  currentDate = dates.includes(currentDate) ? currentDate : (defaultDate || '');
   $('dateSelect').value = currentDate;
-  $('dateSelect').disabled = false;
+  $('dateSelect').disabled = dates.length === 0;
   $('beatFilter').disabled = false;
   $('prevBeatBtn').disabled = false;
   $('nextBeatBtn').disabled = false;
@@ -545,11 +545,11 @@ async function loadCatalog(){
   updateTransportButtons();
 
   if(catalog.length === 0){
-    setStatus('<span class="warn">No beat stems found in RC-505/. Add dated dumps with WAVE/&lt;beat&gt;_&lt;stem&gt; folders, then hit Refresh.</span>');
+    setStatus('<span class="warn">No beats found in RC-505/. Add a dated stem dump (WAVE/&lt;beat&gt;_&lt;stem&gt;) or drop audio files into <span class="hi">RC-505/imported beats</span> / <span class="hi">RC-505/downloaded singles</span>, then hit Refresh.</span>');
   } else {
     setStatus('<span class="ok">Connected to RC-505/</span> — ready to play.');
     if(!loadedKey){
-      const first = catalog.find(c => c.date === currentDate) || catalog[0];
+      const first = (currentDate && catalog.find(c => c.date === currentDate)) || catalog.find(c => c.date === DEFAULT_DATE) || catalog[0];
       await loadBeatByKey(beatKey(first.date, first.beat), { index:-1, autoPlay:false, mode:false });
     }
   }
@@ -557,6 +557,17 @@ async function loadCatalog(){
 
 function escapeHtml(s){
   return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function folderLabel(date){
+  if(date === IMPORT_DATE) return 'Local Imports (this browser)';
+  return date;
+}
+function isSingleTrack(c){ return beatSlots(c) === 1; }
+function sourceLabel(c){
+  if(c.imported) return 'Local import';
+  if(isSingleTrack(c)) return folderLabel(c.date);
+  return c.date;
 }
 
 // ---------- Imported single-track beats (stored locally in IndexedDB) ----------
@@ -593,7 +604,7 @@ async function loadImportedBeats(){
 function ensureImportedDateOption(){
   const dateSel = $('dateSelect');
   if(![...dateSel.options].some(o => o.value === IMPORT_DATE)){
-    dateSel.insertAdjacentHTML('beforeend', `<option value="${IMPORT_DATE}">Imported Beats</option>`);
+    dateSel.insertAdjacentHTML('beforeend', `<option value="${IMPORT_DATE}">${escapeHtml(folderLabel(IMPORT_DATE))}</option>`);
   }
 }
 
@@ -632,9 +643,12 @@ async function importAudioFiles(fileList){
   }
   if(firstEntry){
     ensureImportedDateOption();
+    $('dateSelect').value = IMPORT_DATE;
+    currentDate = IMPORT_DATE;
+    renderBeatList();
     toggleSetlist(true);
     await loadBeatByKey(beatKey(firstEntry.date, firstEntry.beat), { index:-1, autoPlay:false, mode:false });
-    setStatus(`<span class="ok">Imported ${added} beat(s)</span> and added them to the set list. Drag the loop handles in Loop Region to trim the beat.`);
+    setStatus(`<span class="ok">Imported ${added} beat(s)</span> locally (saved in this browser) and added them to the set list. For beats you want in the GitHub repo, drop files into <span class="hi">RC-505/imported beats/</span> or <span class="hi">RC-505/downloaded singles/</span> and hit Refresh.`);
   }
 }
 
@@ -681,14 +695,15 @@ async function deleteImportedBeat(key){
     const opt = $('dateSelect').querySelector(`option[value="${IMPORT_DATE}"]`);
     if(opt) opt.remove();
     if($('dateSelect').value === IMPORT_DATE){
-      $('dateSelect').value = catalog.some(x => x.date === DEFAULT_DATE) ? DEFAULT_DATE : '__all__';
-      currentDate = $('dateSelect').value;
+      const fallback = [DEFAULT_DATE, 'imported beats', 'downloaded singles'].map(p => [...$('dateSelect').options].find(o => o.value.toLowerCase() === p.toLowerCase())?.value).find(Boolean) || $('dateSelect').options[0]?.value || '';
+      $('dateSelect').value = fallback;
+      currentDate = fallback;
     }
   }
   renderBeatList();
   renderSetlist();
   updateTransportButtons();
-  setStatus('Imported beat deleted.');
+  setStatus('Local imported beat deleted.');
 }
 
 // ---------- Beat browser ----------
@@ -696,15 +711,15 @@ function visibleBeats(){
   const date = $('dateSelect').value;
   const q = $('beatFilter').value.trim().toLowerCase();
   return catalog.filter(c => {
-    if(date !== '__all__' && c.date !== date) return false;
+    if(date && c.date !== date) return false;
     if(!q) return true;
-    return `${c.date} ${c.beat} ${c.title || ''}`.toLowerCase().includes(q);
+    return `${c.date} ${c.beat} ${c.title || ''} ${folderLabel(c.date)}`.toLowerCase().includes(q);
   });
 }
 
 function stemCount(c){ return c.stems.slice(0, beatSlots(c)).filter(Boolean).length; }
 function badgeHtml(c){
-  if(c.imported) return '<span class="badge full">1 track</span>';
+  if(isSingleTrack(c)) return '<span class="badge full">1 track</span>';
   const count = stemCount(c);
   return `<span class="badge ${count === NUM_TRACKS ? 'full' : 'partial'}">${count}/${NUM_TRACKS} stems</span>`;
 }
@@ -712,19 +727,19 @@ function badgeHtml(c){
 function renderBeatList(){
   const list = visibleBeats();
   $('beatList').innerHTML = list.length === 0
-    ? '<div class="empty">No beats match this filter.<br>Use <span class="hi">+ Import Beat</span> to add your own audio files.</div>'
+    ? '<div class="empty">No beats match this filter.<br>Pick a different folder, or use <span class="hi">+ Import Beat</span> for a local file.</div>'
     : list.map(c => {
         const key = beatKey(c.date, c.beat);
         const loaded = loadedKey === key ? ' loaded' : '';
-        const num = c.imported ? '♪' : escapeHtml(c.beat);
-        const sub = c.imported ? 'Imported beat' : escapeHtml(c.date);
+        const num = isSingleTrack(c) ? '♪' : escapeHtml(c.beat);
+        const sub = sourceLabel(c);
         return `<div class="beat-row${loaded}" data-key="${escapeHtml(key)}">
           <span class="beat-num">${num}</span>
-          <div class="beat-meta"><div class="title">${escapeHtml(beatTitle(c))}</div><div class="sub">${sub}</div></div>
+          <div class="beat-meta"><div class="title">${escapeHtml(beatTitle(c))}</div><div class="sub">${escapeHtml(sub)}</div></div>
           ${badgeHtml(c)}
           <div class="row-actions">
             <button class="small icon-btn add-beat" data-key="${escapeHtml(key)}" title="Add to set list">+ Set</button>
-            ${c.imported ? `<button class="small icon-btn danger del-beat" data-key="${escapeHtml(key)}" title="Delete imported beat">×</button>` : ''}
+            ${c.imported ? `<button class="small icon-btn danger del-beat" data-key="${escapeHtml(key)}" title="Delete local imported beat">×</button>` : ''}
           </div>
         </div>`;
       }).join('');
@@ -809,7 +824,7 @@ function renderSetlist(){
     const c = catalogByKey.get(key);
     const badge = !c ? '<span class="badge missing">not found</span>' : badgeHtml(c);
     const title = c ? beatTitle(c) : `Beat ${item.beat}`;
-    const sub = item.date === IMPORT_DATE ? 'Imported beat' : escapeHtml(item.date);
+    const sub = sourceLabel(c || item);
     return `<div class="set-row${idx === setlistIndex ? ' active' : ''}" draggable="true" data-idx="${idx}" data-key="${escapeHtml(key)}">
       <span class="set-idx">${String(idx+1).padStart(2,'0')}</span>
       <div class="beat-meta"><div class="title">${escapeHtml(title)}</div><div class="sub">${sub}</div></div>

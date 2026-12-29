@@ -14,6 +14,7 @@ const OUTPUT = path.join(ROOT, 'catalog.json');
 const NUM_TRACKS = 5;
 const STEM_PATTERN = /^(\d{1,3})[-_](\d+)$/;
 const STEM_FILE_PATTERN = /^(\d{1,3})[-_](\d+)\.wav$/i;
+const AUDIO_EXTS = new Set(['.wav','.mp3','.ogg','.m4a','.aac','.flac','.webm','.aif','.aiff']);
 
 function isInside(base, target){
   const rel = path.relative(base, target);
@@ -64,6 +65,33 @@ function scanStems(dirPath){
   return beats;
 }
 
+function isAudioFile(name){
+  return AUDIO_EXTS.has(path.extname(name).toLowerCase());
+}
+
+function scanAudioFolder(dateDir, folderName){
+  const beats = [];
+  let files;
+  try { files = fs.readdirSync(dateDir, { withFileTypes:true }); } catch(e){ return beats; }
+  const audioFiles = files
+    .filter(e => e.isFile() && isAudioFile(e.name))
+    .map(e => e.name)
+    .sort((a,b) => a.localeCompare(b, undefined, { numeric:true, sensitivity:'base' }));
+  for(const name of audioFiles){
+    const title = name.replace(/\.[^.]+$/, '');
+    const rel = path.join('RC-505', folderName, name);
+    beats.push({
+      date: folderName,
+      beat: title,
+      title,
+      slotCount: 1,
+      stems: [urlPath(rel), null, null, null, null],
+      names: [name],
+    });
+  }
+  return beats;
+}
+
 function main(){
   // Optional filter: node generate-catalog.js "faves combined"
   const only = process.argv[2]
@@ -82,22 +110,35 @@ function main(){
         (e.isDirectory() && STEM_PATTERN.test(e.name)) ||
         (e.isFile() && STEM_FILE_PATTERN.test(e.name)));
       const target = wave ? path.join(dateDir, wave.name) : (hasDirectStems ? dateDir : null);
-      if(!target || !isInside(ROOT, target)) continue;
-      try {
-        const found = scanStems(target);
-        for(const [beatNum, b] of found.entries()){
-          beats.push({ date:entry.name, beat:beatNum, stems:b.stems, names:b.names });
-        }
-      } catch(e){ console.warn(`Skipping ${entry.name}: ${e.message}`); }
+      if(target){
+        if(!isInside(ROOT, target)) continue;
+        try {
+          const found = scanStems(target);
+          for(const [beatNum, b] of found.entries()){
+            beats.push({ date:entry.name, beat:beatNum, stems:b.stems, names:b.names });
+          }
+        } catch(e){ console.warn(`Skipping ${entry.name}: ${e.message}`); }
+        continue;
+      }
+      // Plain audio folder (e.g. "imported beats", "downloaded singles")
+      try { beats.push(...scanAudioFolder(dateDir, entry.name)); }
+      catch(e){ console.warn(`Skipping ${entry.name}: ${e.message}`); }
     }
   }
   beats.sort((a,b) =>
-    a.date.localeCompare(b.date, undefined, { numeric:true }) ||
-    a.beat.localeCompare(b.beat, undefined, { numeric:true }));
+    a.date.localeCompare(b.date, undefined, { numeric:true, sensitivity:'base' }) ||
+    a.beat.localeCompare(b.beat, undefined, { numeric:true, sensitivity:'base' }));
 
-  const catalog = { root:'RC-505', dates:[...new Set(beats.map(b => b.date))], beats };
+  const dates = [];
+  for(const b of beats){ if(!dates.includes(b.date)) dates.push(b.date); }
+  // Keep known repo folders visible so users can discover where to drop files.
+  for(const name of ['faves combined', 'imported beats', 'downloaded singles']){
+    const dir = path.join(RC505_DIR, name);
+    if(fs.existsSync(dir) && fs.statSync(dir).isDirectory() && !dates.includes(name)) dates.push(name);
+  }
+  const catalog = { root:'RC-505', dates, beats };
   fs.writeFileSync(OUTPUT, JSON.stringify(catalog));
-  console.log(`Wrote catalog.json — ${catalog.beats.length} beat(s) in ${catalog.dates.length} date folder(s): ${catalog.dates.join(', ')}`);
+  console.log(`Wrote catalog.json — ${catalog.beats.length} beat(s) in ${catalog.dates.length} folder(s): ${catalog.dates.join(', ')}`);
 }
 
 main();
