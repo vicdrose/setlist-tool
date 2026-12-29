@@ -18,7 +18,9 @@ Published at **https://vicdrose.github.io/setlist-tool/** from the `main` branch
 
 - **Beat browser:** defaults to `faves combined`, filter by date or text, click a beat to audition it, ↑/↓ and Random navigation.
 - **Set list:** collapsible ▶/▼ section above the Beat Browser; `+ Set` appends beats in order; drag rows or use ↑/↓ to reorder; click a row to load it; **Play Set** plays through the list with automatic advance when each beat ends; **Loop set**, Import/Export JSON, and automatic browser-local persistence.
-- **Carried over from the RC-505 tool:** 5-stem synced Tone.js playback, per-track volume/mute/solo/filter/delay/reverb + master volume/FX, tempo slider, seekable progress bar, and Novation Launch Control XL (factory Template 1) Web MIDI mapping. Full-width Master (with MIDI Controller underneath) sits above the five full-width track strips.
+- **Import Beat:** `+ Import Beat` (or drag-and-drop audio files anywhere on the page) adds WAV/MP3/OGG/M4A/AAC/FLAC/WebM files as one-track beats, automatically appends them to the set list, and stores them in this browser's IndexedDB so they survive reloads without adding to the repo. They appear under **Imported Beats** in the Beat Browser and can be deleted with `×`.
+- **Loop Region:** waveform editor with draggable START/END handles (or exact second inputs) to trim the looping section of any beat — especially useful for imported beats that aren't clean loops. Loop points are applied live to all loaded stems, saved per beat, and used for auto-advance and progress.
+- **Carried over from the RC-505 tool:** 5-stem synced Tone.js playback, per-track volume/mute/solo/filter/delay/reverb + master volume/FX, tempo slider, seekable progress bar, and Novation Launch Control XL (factory Template 1) Web MIDI mapping. Full-width Master (with MIDI Controller underneath) sits above the five full-width track strips; a one-track imported beat switches the mixer to a single full-width track player.
 
 ## Folder layout expected
 

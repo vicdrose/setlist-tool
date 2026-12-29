@@ -125,6 +125,10 @@
   .master-row{display:flex;flex-direction:column;gap:10px;margin-bottom:12px;}
   .master-block{background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:10px 12px;}
   .midi-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+  .loop-controls{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:8px;}
+  .loop-controls label{display:flex;align-items:center;gap:6px;font-size:10px;letter-spacing:1px;color:var(--muted);}
+  .loop-controls input[type=number]{width:82px;background:var(--panel);border:1px solid var(--line-hi);color:var(--text);padding:4px 6px;font-size:11px;border-radius:3px;outline:none;}
+  .loop-controls input[type=number]:focus{border-color:var(--accent-dim);}
   #midiMonitor{display:none;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:8px;margin-top:8px;font-size:10px;color:var(--muted);max-height:100px;overflow:auto;white-space:pre-wrap;}
 
   .tracks{display:grid;grid-template-columns:1fr;gap:8px;}
@@ -199,7 +203,8 @@
       <span class="arrow" aria-hidden="true">▶</span>
       <h2>Set List</h2>
       <div class="head-actions">
-        <button class="small" id="importSetBtn">Import</button>
+        <button class="small primary" id="importBeatBtn" title="Import an audio file as a one-track beat">+ Import Beat</button>
+        <button class="small" id="importSetBtn" title="Import a saved set list JSON">Import Set</button>
         <button class="small" id="exportSetBtn" disabled>Export</button>
         <button class="small danger" id="clearSetBtn" disabled>Clear</button>
       </div>
@@ -230,7 +235,7 @@
 
   <section class="panel mixer-panel">
     <div class="panel-head">
-      <h2>5-Track Mixer</h2>
+      <h2 id="mixerHeading">5-Track Mixer</h2>
       <span class="muted">RC-505 stems synced on one transport · Space = play/stop</span>
     </div>
     <div class="master-row">
@@ -252,6 +257,19 @@
         <pre id="midiMonitor"></pre>
       </div>
     </div>
+    <div class="master-block" style="margin-bottom:12px;">
+      <div class="panel-head" style="margin-bottom:8px;">
+        <h3 style="margin:0;">Loop Region</h3>
+        <span class="muted" id="loopInfo">drag the handles to set the loop start / end</span>
+      </div>
+      <canvas id="loopWaveform" height="84" style="width:100%;height:84px;display:block;background:var(--bg);border:1px solid var(--line);border-radius:4px;cursor:ew-resize;touch-action:none;"></canvas>
+      <div class="loop-controls">
+        <label>START <input type="number" id="loopStartInput" min="0" step="0.01" value="0"> s</label>
+        <label>END <input type="number" id="loopEndInput" min="0" step="0.01" value="0"> s</label>
+        <label>LENGTH <span class="readout" id="loopLengthVal">0.00 s</span></label>
+        <button class="small" id="loopResetBtn">Full beat</button>
+      </div>
+    </div>
     <div class="tracks" id="tracks"></div>
   </section>
 
@@ -260,6 +278,7 @@
   </div>
 </div>
 
+<input type="file" id="importAudioInput" accept="audio/*,.wav,.mp3,.ogg,.m4a,.flac,.aac,.webm" multiple style="display:none;">
 <input type="file" id="importFileInput" accept=".json,application/json" style="display:none;">
 
 <script>
@@ -273,10 +292,61 @@
 
 const NUM_TRACKS = 5;
 const STORAGE_KEY = 'setlist-tool.v1';
+const LOOPS_KEY = 'setlist-tool.loops.v1';
+const IMPORT_DATE = 'Imported';
 
 const $ = (id) => document.getElementById(id);
 function setStatus(html){ $('statusLine').innerHTML = html; }
 function beatKey(date, beat){ return `${date}::${beat}`; }
+function beatTitle(c){ return c.title || `Beat ${c.beat}`; }
+function beatSlots(c){ return c.slotCount || NUM_TRACKS; }
+
+// ---------- Persistent imported beats (IndexedDB) + loop regions ----------
+const BEATS_DB = 'setlist-tool.beats.v1';
+const BEATS_STORE = 'beats';
+let dbPromise = null;
+const importedUrls = new Map(); // key -> object URL
+
+function openBeatsDb(){
+  if(dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
+    if(!window.indexedDB){ reject(new Error('IndexedDB is unavailable in this browser')); return; }
+    const req = indexedDB.open(BEATS_DB, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if(!db.objectStoreNames.contains(BEATS_STORE)) db.createObjectStore(BEATS_STORE, { keyPath:'key' });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error('IndexedDB open failed'));
+  });
+  return dbPromise;
+}
+
+async function beatsDbTx(mode, fn){
+  const db = await openBeatsDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(BEATS_STORE, mode);
+    const store = tx.objectStore(BEATS_STORE);
+    const req = fn(store);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function loadLoopSettings(){
+  try {
+    const obj = JSON.parse(localStorage.getItem(LOOPS_KEY) || '{}');
+    return obj && typeof obj === 'object' ? obj : {};
+  } catch(e){ return {}; }
+}
+function saveLoopSettings(){
+  try { localStorage.setItem(LOOPS_KEY, JSON.stringify(loopSettings)); } catch(e) { console.warn(e); }
+}
+let loopSettings = loadLoopSettings();
+let activeSlots = NUM_TRACKS;
+let loopRegion = { start:0, end:0 };
+let loopDuration = 0;
+let waveformData = null; // Float32Array of peaks, length = canvas pixel width
 
 // ---------- Audio graph & track strips ----------
 function makeFxChain(){
@@ -370,11 +440,19 @@ for(let i=0;i<NUM_TRACKS;i++){
 
 function updateAudibility(){
   const anySolo = tracks.some(t => t.soloed);
-  tracks.forEach(t => { t.volNode.mute = t.muted || (anySolo && !t.soloed); });
+  tracks.forEach((t, i) => { t.volNode.mute = t.muted || (anySolo && !t.soloed) || i >= activeSlots; });
 }
 
 function longestStemDuration(){
-  return tracks.reduce((max, t) => Math.max(max, t.loaded ? (t.duration || 0) : 0), 0);
+  return tracks.slice(0, activeSlots).reduce((max, t) => Math.max(max, t.loaded ? (t.duration || 0) : 0), 0);
+}
+
+function effectiveDuration(){
+  const full = longestStemDuration();
+  if(!full) return 0;
+  const end = loopRegion.end > 0 ? Math.min(loopRegion.end, full) : full;
+  const start = Math.min(loopRegion.start, end);
+  return Math.max(0.02, end - start);
 }
 
 function setTrackLabel(i, text, loaded){
@@ -440,7 +518,8 @@ async function loadCatalog(){
   let data;
   try {
     data = await fetchCatalog();
-    catalog = data.beats || [];
+    const importedEntries = catalog.filter(c => c.imported);
+    catalog = [...(data.beats || []), ...importedEntries];
     catalogByKey = new Map(catalog.map(c => [beatKey(c.date, c.beat), c]));
   } catch(err) {
     console.error('Catalog load error:', err);
@@ -448,10 +527,10 @@ async function loadCatalog(){
     return;
   }
 
-  const dates = data.dates || [...new Set(catalog.map(c => c.date))];
+  const dates = [...new Set([...(data.dates || catalog.map(c => c.date)), ...catalog.filter(c => c.imported).map(c => c.date)])];
   $('folderStatus').textContent = `${data.root || 'RC-505'}/`;
   $('dateSelect').innerHTML = `<option value="__all__">All dates</option>` +
-    dates.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+    dates.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d === IMPORT_DATE ? 'Imported Beats' : d)}</option>`).join('');
   const defaultDate = dates.find(d => d.toLowerCase() === DEFAULT_DATE) || '__all__';
   currentDate = dates.includes(currentDate) ? currentDate : defaultDate;
   $('dateSelect').value = currentDate;
@@ -480,6 +559,138 @@ function escapeHtml(s){
   return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
+// ---------- Imported single-track beats (stored locally in IndexedDB) ----------
+function registerImportedEntry(rec){
+  const url = URL.createObjectURL(rec.blob);
+  importedUrls.set(rec.key, url);
+  const entry = {
+    date: IMPORT_DATE,
+    beat: rec.id,
+    title: rec.title,
+    stems: [url, null, null, null, null],
+    names: [rec.name],
+    slotCount: 1,
+    imported: true
+  };
+  catalog.push(entry);
+  catalogByKey.set(rec.key, entry);
+  if(rec.loop) loopSettings[rec.key] = rec.loop;
+  return entry;
+}
+
+async function loadImportedBeats(){
+  let records;
+  try {
+    records = await beatsDbTx('readonly', s => s.getAll());
+  } catch(err) {
+    console.error('Imported beats load error:', err);
+    setStatus(`<span class="warn">Imported beats could not be loaded: ${escapeHtml(err.message)}</span>`);
+    return;
+  }
+  for(const rec of records || []) registerImportedEntry(rec);
+}
+
+function ensureImportedDateOption(){
+  const dateSel = $('dateSelect');
+  if(![...dateSel.options].some(o => o.value === IMPORT_DATE)){
+    dateSel.insertAdjacentHTML('beforeend', `<option value="${IMPORT_DATE}">Imported Beats</option>`);
+  }
+}
+
+async function importAudioFiles(fileList){
+  const files = Array.from(fileList || []).filter(f =>
+    (f.type && f.type.startsWith('audio/')) || /\.(wav|mp3|ogg|m4a|aac|flac|webm)$/i.test(f.name));
+  if(files.length === 0){
+    setStatus('<span class="warn">No audio files found. Choose WAV, MP3, OGG, M4A, AAC, FLAC, or WebM.</span>');
+    return;
+  }
+  setStatus(`Importing ${files.length} beat(s)…`);
+  let firstEntry = null;
+  let added = 0;
+  for(const file of files){
+    try {
+      const blob = file instanceof Blob ? file : new Blob([file]);
+      const audioBuffer = await Tone.getContext().rawContext.decodeAudioData(await blob.arrayBuffer());
+      const id = `imp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,8)}`;
+      const title = file.name.replace(/\.[^.]+$/, '');
+      const rec = { key:beatKey(IMPORT_DATE, id), id, title, name:file.name, blob, duration:audioBuffer.duration, type:file.type, addedAt:Date.now() };
+      try { await beatsDbTx('readwrite', s => s.put(rec)); }
+      catch(dbErr) {
+        console.error('IndexedDB save error:', dbErr);
+        setStatus(`<span class="warn">Could not store ${escapeHtml(file.name)} in this browser: ${escapeHtml(dbErr.message)} (check storage quota / private mode).</span>`);
+        continue;
+      }
+      const entry = registerImportedEntry(rec);
+      addToSetlist(rec.key);
+      if(!firstEntry) firstEntry = entry;
+      added++;
+    } catch(err) {
+      console.error(`Import failed for ${file.name}:`, err);
+      setStatus(`<span class="warn">Could not decode ${escapeHtml(file.name)}: ${escapeHtml(err.message)}</span>`);
+      continue;
+    }
+  }
+  if(firstEntry){
+    ensureImportedDateOption();
+    toggleSetlist(true);
+    await loadBeatByKey(beatKey(firstEntry.date, firstEntry.beat), { index:-1, autoPlay:false, mode:false });
+    setStatus(`<span class="ok">Imported ${added} beat(s)</span> and added them to the set list. Drag the loop handles in Loop Region to trim the beat.`);
+  }
+}
+
+async function deleteImportedBeat(key){
+  const c = catalogByKey.get(key);
+  if(!c || !c.imported) return;
+  try { await beatsDbTx('readwrite', s => s.delete(key)); }
+  catch(err) {
+    console.error('Delete imported beat error:', err);
+    setStatus(`<span class="warn">Could not delete beat: ${escapeHtml(err.message)}</span>`);
+    return;
+  }
+  const url = importedUrls.get(key);
+  if(url) URL.revokeObjectURL(url);
+  importedUrls.delete(key);
+  delete loopSettings[key];
+  saveLoopSettings();
+  catalog = catalog.filter(x => beatKey(x.date, x.beat) !== key);
+  catalogByKey.delete(key);
+  setlist = setlist.filter(i => beatKey(i.date, i.beat) !== key);
+  saveSetlist();
+  if(loadedKey === key){
+    loadedKey = null;
+    setlistIndex = -1;
+    playMode = false;
+    clearAutoAdvance();
+    Tone.Transport.stop();
+    playing = false;
+    activeSlots = NUM_TRACKS;
+    document.querySelectorAll('.track').forEach(el => { el.hidden = false; });
+    $('mixerHeading').textContent = '5-Track Mixer';
+    for(let i=0;i<NUM_TRACKS;i++) disposeTrack(i, '');
+    loopRegion = { start:0, end:0 };
+    loopDuration = 0;
+    waveformPeaks = null;
+    $('loopStartInput').value = '0';
+    $('loopEndInput').value = '0';
+    $('loopLengthVal').textContent = '0.00 s';
+    $('loopInfo').textContent = 'drag the handles to set the loop start / end';
+    drawWaveform();
+    updateNowPlaying();
+  }
+  if(!catalog.some(x => x.date === IMPORT_DATE)){
+    const opt = $('dateSelect').querySelector(`option[value="${IMPORT_DATE}"]`);
+    if(opt) opt.remove();
+    if($('dateSelect').value === IMPORT_DATE){
+      $('dateSelect').value = catalog.some(x => x.date === DEFAULT_DATE) ? DEFAULT_DATE : '__all__';
+      currentDate = $('dateSelect').value;
+    }
+  }
+  renderBeatList();
+  renderSetlist();
+  updateTransportButtons();
+  setStatus('Imported beat deleted.');
+}
+
 // ---------- Beat browser ----------
 function visibleBeats(){
   const date = $('dateSelect').value;
@@ -487,26 +698,34 @@ function visibleBeats(){
   return catalog.filter(c => {
     if(date !== '__all__' && c.date !== date) return false;
     if(!q) return true;
-    return `${c.date} ${c.beat}`.toLowerCase().includes(q);
+    return `${c.date} ${c.beat} ${c.title || ''}`.toLowerCase().includes(q);
   });
 }
 
-function stemCount(c){ return c.stems.filter(Boolean).length; }
+function stemCount(c){ return c.stems.slice(0, beatSlots(c)).filter(Boolean).length; }
+function badgeHtml(c){
+  if(c.imported) return '<span class="badge full">1 track</span>';
+  const count = stemCount(c);
+  return `<span class="badge ${count === NUM_TRACKS ? 'full' : 'partial'}">${count}/${NUM_TRACKS} stems</span>`;
+}
 
 function renderBeatList(){
   const list = visibleBeats();
   $('beatList').innerHTML = list.length === 0
-    ? '<div class="empty">No beats match this filter.</div>'
+    ? '<div class="empty">No beats match this filter.<br>Use <span class="hi">+ Import Beat</span> to add your own audio files.</div>'
     : list.map(c => {
-        const count = stemCount(c);
-        const badgeClass = count === NUM_TRACKS ? 'full' : 'partial';
         const key = beatKey(c.date, c.beat);
         const loaded = loadedKey === key ? ' loaded' : '';
+        const num = c.imported ? '♪' : escapeHtml(c.beat);
+        const sub = c.imported ? 'Imported beat' : escapeHtml(c.date);
         return `<div class="beat-row${loaded}" data-key="${escapeHtml(key)}">
-          <span class="beat-num">${escapeHtml(c.beat)}</span>
-          <div class="beat-meta"><div class="title">Beat ${escapeHtml(c.beat)}</div><div class="sub">${escapeHtml(c.date)}</div></div>
-          <span class="badge ${badgeClass}">${count}/${NUM_TRACKS} stems</span>
-          <button class="small icon-btn add-beat" data-key="${escapeHtml(key)}" title="Add to set list">+ Set</button>
+          <span class="beat-num">${num}</span>
+          <div class="beat-meta"><div class="title">${escapeHtml(beatTitle(c))}</div><div class="sub">${sub}</div></div>
+          ${badgeHtml(c)}
+          <div class="row-actions">
+            <button class="small icon-btn add-beat" data-key="${escapeHtml(key)}" title="Add to set list">+ Set</button>
+            ${c.imported ? `<button class="small icon-btn danger del-beat" data-key="${escapeHtml(key)}" title="Delete imported beat">×</button>` : ''}
+          </div>
         </div>`;
       }).join('');
 }
@@ -540,8 +759,8 @@ function restoreSetlist(){
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
     if(Array.isArray(raw)){
-      setlist = raw.filter(e => e && typeof e.date === 'string' && /^\d+$/.test(String(e.beat)))
-        .map(e => ({ date:e.date, beat:String(e.beat) }));
+      setlist = raw.filter(e => e && typeof e.date === 'string' && typeof e.beat === 'string' && e.beat.trim())
+        .map(e => ({ date:e.date, beat:e.beat }));
     }
   } catch(e) { console.warn('Could not restore set list:', e); }
 }
@@ -553,7 +772,7 @@ function addToSetlist(key){
   saveSetlist();
   renderSetlist();
   updateTransportButtons();
-  setStatus(`Added <span class="hi">${escapeHtml(c.date)} — beat ${escapeHtml(c.beat)}</span> to the set list (${setlist.length} total).`);
+  setStatus(`Added <span class="hi">${escapeHtml(c.date)} — ${escapeHtml(beatTitle(c))}</span> to the set list (${setlist.length} total).`);
 }
 
 function removeFromSetlist(idx){
@@ -588,12 +807,12 @@ function renderSetlist(){
   $('setlistList').innerHTML = setlist.map((item, idx) => {
     const key = beatKey(item.date, item.beat);
     const c = catalogByKey.get(key);
-    const badge = !c
-      ? '<span class="badge missing">not found</span>'
-      : `<span class="badge ${stemCount(c) === NUM_TRACKS ? 'full' : 'partial'}">${stemCount(c)}/${NUM_TRACKS}</span>`;
+    const badge = !c ? '<span class="badge missing">not found</span>' : badgeHtml(c);
+    const title = c ? beatTitle(c) : `Beat ${item.beat}`;
+    const sub = item.date === IMPORT_DATE ? 'Imported beat' : escapeHtml(item.date);
     return `<div class="set-row${idx === setlistIndex ? ' active' : ''}" draggable="true" data-idx="${idx}" data-key="${escapeHtml(key)}">
       <span class="set-idx">${String(idx+1).padStart(2,'0')}</span>
-      <div class="beat-meta"><div class="title">Beat ${escapeHtml(item.beat)}</div><div class="sub">${escapeHtml(item.date)}</div></div>
+      <div class="beat-meta"><div class="title">${escapeHtml(title)}</div><div class="sub">${sub}</div></div>
       ${badge}
       <div class="row-actions">
         <button class="small icon-btn move-up" data-idx="${idx}" title="Move up" ${idx === 0 ? 'disabled' : ''}>↑</button>
@@ -615,7 +834,7 @@ function clearAutoAdvance(){
 function scheduleAutoAdvance(){
   clearAutoAdvance();
   if(!playMode || !playing || setlist.length === 0) return;
-  const dur = longestStemDuration() / currentPlaybackRate;
+  const dur = effectiveDuration() / currentPlaybackRate;
   if(!dur) return;
   const now = Tone.Transport.seconds;
   const fireAt = Math.max(now + 0.05, dur - 0.02);
@@ -626,36 +845,48 @@ function scheduleAutoAdvance(){
 }
 
 function updateTransportButtons(){
-  const hasAudio = tracks.some(t => t.loaded);
-  $('stopBtn').disabled = !playing;
+  const hasAudio = tracks.slice(0, activeSlots).some(t => t.loaded);
+  $('stopBtn').disabled = !playing || !hasAudio;
   $('playSetBtn').disabled = setlist.length === 0;
   $('prevSetBtn').disabled = setlist.length === 0;
   $('nextSetBtn').disabled = setlist.length === 0;
-  if(!hasAudio) $('stopBtn').disabled = true;
 }
 
 function updateNowPlaying(){
-  const count = tracks.filter(t => t.loaded).length;
+  const count = tracks.slice(0, activeSlots).filter(t => t.loaded).length;
   const entry = setlistIndex >= 0 ? setlist[setlistIndex] : null;
   if(!loadedKey){
     $('nowPlaying').textContent = '—';
   } else {
     const c = catalogByKey.get(loadedKey);
-    const label = c ? `${c.date} — beat ${c.beat}` : loadedKey;
+    const label = c ? `${c.date} — ${beatTitle(c)}` : loadedKey;
     const mode = entry ? ` · set #${setlistIndex + 1}/${setlist.length}` : ' · preview';
-    $('nowPlaying').textContent = `${label}${mode} (${count}/${NUM_TRACKS} stems)`;
+    const unit = activeSlots === 1 ? 'track' : 'stems';
+    $('nowPlaying').textContent = `${label}${mode} (${count}/${activeSlots} ${unit})`;
   }
   updateTransportButtons();
 }
 
 async function loadBeatByKey(key, { index = -1, autoPlay = true, mode = false } = {}){
   const c = catalogByKey.get(key);
-  if(!c){ setStatus('<span class="warn">That beat is not in RC-505/. Try Refresh.</span>'); return; }
+  if(!c){ setStatus('<span class="warn">That beat could not be found. Try Refresh or re-import it.</span>'); return; }
   const token = ++loadToken;
   clearAutoAdvance();
   Tone.Transport.stop();
   playing = false;
-  for(let i=0;i<NUM_TRACKS;i++) disposeTrack(i, 'loading…');
+
+  activeSlots = beatSlots(c);
+  document.querySelectorAll('.track').forEach((el, i) => { el.hidden = i >= activeSlots; });
+  $('mixerHeading').textContent = activeSlots === 1 ? '1-Track Player' : `${activeSlots}-Track Mixer`;
+  loopRegion = { start:0, end:0 };
+  loopDuration = 0;
+  waveformPeaks = null;
+  $('loopStartInput').value = '0';
+  $('loopEndInput').value = '0';
+  $('loopLengthVal').textContent = '0.00 s';
+  $('loopInfo').textContent = 'drag the handles to set the loop start / end';
+  drawWaveform();
+  for(let i=0;i<NUM_TRACKS;i++) disposeTrack(i, i < activeSlots ? 'loading…' : '');
 
   loadedKey = key;
   setlistIndex = index;
@@ -663,10 +894,10 @@ async function loadBeatByKey(key, { index = -1, autoPlay = true, mode = false } 
   updateNowPlaying();
   renderBeatList();
   renderSetlist();
-  setStatus(`Loading <span class="hi">${escapeHtml(c.date)} — beat ${escapeHtml(c.beat)}</span>…`);
+  setStatus(`Loading <span class="hi">${escapeHtml(c.date)} — ${escapeHtml(beatTitle(c))}</span>…`);
 
   const promises = [];
-  for(let i=0;i<NUM_TRACKS;i++){
+  for(let i=0;i<activeSlots;i++){
     const url = c.stems[i];
     if(!url){
       disposeTrack(i, 'not recorded');
@@ -679,15 +910,202 @@ async function loadBeatByKey(key, { index = -1, autoPlay = true, mode = false } 
   if(token !== loadToken) return; // a newer load took over
 
   results.forEach((r, i) => { if(r.status === 'rejected') console.error(`Stem ${i+1} failed:`, r.reason); });
-  const loaded = tracks.filter(t => t.loaded).length;
-  updateNowPlaying();
+  const loaded = tracks.slice(0, activeSlots).filter(t => t.loaded).length;
   if(loaded === 0){
-    setStatus('<span class="warn">No stems could be loaded for this beat.</span>');
+    updateNowPlaying();
+    setStatus('<span class="warn">No audio could be loaded for this beat.</span>');
     return;
   }
-  setStatus(`${loaded}/${NUM_TRACKS} stems loaded for <span class="hi">${escapeHtml(c.date)} — beat ${escapeHtml(c.beat)}</span>.`);
+  loopDuration = longestStemDuration();
+  computeWaveform();
+  const saved = loopSettings[key];
+  if(saved && saved.end > saved.start + 0.02 && saved.end <= loopDuration + 0.05){
+    setLoopRegion(saved.start, Math.min(saved.end, loopDuration), { persist:false });
+  } else {
+    setLoopRegion(0, loopDuration, { persist:false });
+  }
+  updateNowPlaying();
+  const unit = activeSlots === 1 ? 'track' : 'stems';
+  setStatus(`${loaded}/${activeSlots} ${unit} loaded for <span class="hi">${escapeHtml(c.date)} — ${escapeHtml(beatTitle(c))}</span>.`);
   if(autoPlay) await startPlayback();
 }
+
+// ---------- Loop region editor (waveform + draggable start/end handles) ----------
+let waveformPeaks = null;
+let waveDrag = null;
+let waveDragAnchor = 0;
+let waveDragInitial = null;
+
+function computeWaveform(){
+  const canvas = $('loopWaveform');
+  const width = Math.max(100, Math.round(canvas.getBoundingClientRect().width));
+  const peaks = new Float32Array(width);
+  const buffers = tracks.slice(0, activeSlots)
+    .filter(t => t.loaded && t.player && t.player.buffer && t.player.buffer.loaded)
+    .map(t => t.player.buffer.get())
+    .filter(Boolean);
+  if(loopDuration > 0 && buffers.length){
+    for(const buf of buffers){
+      const ch0 = buf.getChannelData(0);
+      const ch1 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null;
+      const len = ch0.length;
+      for(let x=0;x<width;x++){
+        const a = Math.floor((x / width) * len);
+        const b = Math.min(len, Math.floor(((x + 1) / width) * len));
+        const step = Math.max(1, Math.floor((b - a) / 48));
+        let peak = peaks[x];
+        for(let k=a;k<b;k+=step){
+          let v = Math.abs(ch0[k]);
+          if(ch1) v = Math.max(v, Math.abs(ch1[k]));
+          if(v > peak) peak = v;
+        }
+        peaks[x] = peak;
+      }
+    }
+    let maxPeak = 0;
+    for(const p of peaks) if(p > maxPeak) maxPeak = p;
+    if(maxPeak > 0) for(let x=0;x<width;x++) peaks[x] /= maxPeak;
+  }
+  waveformPeaks = peaks;
+}
+
+function drawWaveform(){
+  const canvas = $('loopWaveform');
+  const cssW = Math.max(100, Math.round(canvas.getBoundingClientRect().width));
+  const cssH = 84;
+  const dpr = window.devicePixelRatio || 1;
+  if(canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)){
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    if(!waveformPeaks || Math.abs(waveformPeaks.length - cssW) > 2) computeWaveform();
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#0e1014';
+  ctx.fillRect(0, 0, cssW, cssH);
+
+  const peaks = waveformPeaks;
+  const sX = loopDuration > 0 ? (loopRegion.start / loopDuration) * cssW : 0;
+  const eX = loopDuration > 0 ? (loopRegion.end / loopDuration) * cssW : cssW;
+  const mid = cssH / 2;
+
+  ctx.strokeStyle = '#232a34';
+  ctx.beginPath(); ctx.moveTo(0, mid); ctx.lineTo(cssW, mid); ctx.stroke();
+
+  if(peaks){
+    for(let x=0;x<cssW && x<peaks.length;x++){
+      const h = Math.max(1, peaks[x] * (cssH * 0.42));
+      ctx.fillStyle = (x >= sX && x <= eX) ? '#e5a93c' : '#4a5463';
+      ctx.fillRect(x, mid - h, 1, h * 2);
+    }
+  } else {
+    ctx.fillStyle = '#6b7585';
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.fillText('Load a beat to edit its loop region', 12, mid + 4);
+    return;
+  }
+
+  // Dim the parts outside the loop region
+  ctx.fillStyle = 'rgba(14,16,20,0.55)';
+  if(sX > 0) ctx.fillRect(0, 0, sX, cssH);
+  if(eX < cssW) ctx.fillRect(eX, 0, cssW - eX, cssH);
+
+  // Region boundary lines + grab handles
+  ctx.fillStyle = 'rgba(229,169,60,0.10)';
+  ctx.fillRect(sX, 0, Math.max(0, eX - sX), cssH);
+  ctx.fillStyle = '#f6c766';
+  ctx.fillRect(Math.max(0, sX - 1), 0, 2, cssH);
+  ctx.fillRect(Math.min(cssW - 2, eX - 1), 0, 2, cssH);
+  ctx.fillRect(Math.max(0, sX - 4), 0, 8, 10);
+  ctx.fillRect(Math.min(cssW - 8, eX - 4), 0, 8, 10);
+
+  if(playing && loopDuration > 0){
+    const pos = loopRegion.start + Tone.Transport.seconds * currentPlaybackRate;
+    const pX = Math.max(0, Math.min(cssW, (pos / loopDuration) * cssW));
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(Math.min(cssW - 1, pX), 0, 1.5, cssH);
+  }
+}
+
+function setLoopRegion(start, end, { persist = true } = {}){
+  if(!loopDuration || loopDuration <= 0) return;
+  const minLen = Math.min(0.02, loopDuration);
+  start = Math.max(0, Math.min(loopDuration - minLen, Number(start) || 0));
+  end = Math.min(loopDuration, Math.max(start + minLen, Number(end) || loopDuration));
+  loopRegion = { start, end };
+  tracks.slice(0, activeSlots).forEach(t => {
+    if(t.player && t.loaded && t.player.buffer && t.player.buffer.duration){
+      const dur = t.player.buffer.duration;
+      t.player.loopStart = Math.min(start, Math.max(0, dur - 0.001));
+      t.player.loopEnd = Math.min(end, dur);
+    }
+  });
+  if(persist && loadedKey){
+    loopSettings[loadedKey] = { start, end };
+    saveLoopSettings();
+  }
+  const len = end - start;
+  $('loopStartInput').max = loopDuration.toFixed(2);
+  $('loopEndInput').max = loopDuration.toFixed(2);
+  $('loopStartInput').value = start.toFixed(2);
+  $('loopEndInput').value = end.toFixed(2);
+  $('loopLengthVal').textContent = `${len.toFixed(2)} s`;
+  $('loopInfo').textContent = `loop ${start.toFixed(2)}s – ${end.toFixed(2)}s · drag handles or type times`;
+  drawWaveform();
+  scheduleAutoAdvance();
+}
+
+function waveXToTime(clientX){
+  const rect = $('loopWaveform').getBoundingClientRect();
+  return Math.max(0, Math.min(loopDuration, ((clientX - rect.left) / rect.width) * loopDuration));
+}
+
+function applyWaveDrag(t){
+  const minLen = Math.min(0.02, loopDuration);
+  if(waveDrag === 'start') setLoopRegion(Math.min(t, loopRegion.end - minLen), loopRegion.end);
+  else if(waveDrag === 'end') setLoopRegion(loopRegion.start, Math.max(t, loopRegion.start + minLen));
+  else if(waveDrag === 'region'){
+    const len = waveDragInitial.end - waveDragInitial.start;
+    const delta = t - waveDragAnchor;
+    const start = Math.max(0, Math.min(loopDuration - len, waveDragInitial.start + delta));
+    setLoopRegion(start, start + len);
+  }
+}
+
+$('loopWaveform').addEventListener('pointerdown', e => {
+  if(loopDuration <= 0) return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const t = waveXToTime(e.clientX);
+  const sX = (loopRegion.start / loopDuration) * rect.width;
+  const eX = (loopRegion.end / loopDuration) * rect.width;
+  waveDragAnchor = t;
+  waveDragInitial = { ...loopRegion };
+  if(Math.abs(x - sX) <= 12) waveDrag = 'start';
+  else if(Math.abs(x - eX) <= 12) waveDrag = 'end';
+  else if(x > sX && x < eX) waveDrag = 'region';
+  else {
+    waveDrag = Math.abs(t - loopRegion.start) < Math.abs(t - loopRegion.end) ? 'start' : 'end';
+    applyWaveDrag(t);
+  }
+  e.currentTarget.setPointerCapture(e.pointerId);
+});
+$('loopWaveform').addEventListener('pointermove', e => {
+  if(waveDrag) applyWaveDrag(waveXToTime(e.clientX));
+});
+$('loopWaveform').addEventListener('pointerup', () => { waveDrag = null; });
+$('loopWaveform').addEventListener('pointercancel', () => { waveDrag = null; });
+window.addEventListener('resize', () => { waveformPeaks = null; drawWaveform(); });
+
+$('loopStartInput').addEventListener('change', e => {
+  const v = parseFloat(e.target.value);
+  if(!isNaN(v)) setLoopRegion(v, Math.max(v + 0.02, loopRegion.end));
+});
+$('loopEndInput').addEventListener('change', e => {
+  const v = parseFloat(e.target.value);
+  if(!isNaN(v)) setLoopRegion(Math.min(loopRegion.start, v - 0.02), v);
+});
+$('loopResetBtn').addEventListener('click', () => setLoopRegion(0, loopDuration));
 
 async function startPlayback(){
   try {
@@ -706,7 +1124,7 @@ async function startPlayback(){
     updateTransportButtons();
     setStatus(playMode
       ? '<span class="ok">Playing set</span> — advancing automatically after each beat.'
-      : '<span class="ok">Playing</span> — all stems synced on the transport.');
+      : '<span class="ok">Playing</span> — synced on the transport.');
   } catch(err) {
     console.error('Play error:', err);
     setStatus(`<span class="warn">Play error: ${err.message}</span>`);
@@ -732,7 +1150,7 @@ async function playSet(){
   const idx = setlistIndex >= 0 && setlistIndex < setlist.length ? setlistIndex : 0;
   const key = beatKey(setlist[idx].date, setlist[idx].beat);
   if(!catalogByKey.has(key)){
-    setStatus('<span class="warn">The current set list entry is not in RC-505/. Add the dump folder and hit Refresh.</span>');
+    setStatus('<span class="warn">The current set list entry is missing. Re-import the beat or hit Refresh.</span>');
     return;
   }
   if(loadedKey === key && playing){
@@ -769,10 +1187,11 @@ async function advanceSetlist(delta, automatic=false){
 
 // progress bar
 function tickProgress(){
-  const dur = longestStemDuration() / currentPlaybackRate;
+  const dur = effectiveDuration() / currentPlaybackRate;
   if(playing && dur > 0){
     const pct = Math.min(100, Math.max(0, (Tone.Transport.seconds / dur) * 100));
     $('progressFill').style.width = pct + '%';
+    drawWaveform();
   }
   requestAnimationFrame(tickProgress);
 }
@@ -802,6 +1221,8 @@ $('beatFilter').addEventListener('input', renderBeatList);
 $('beatList').addEventListener('click', e => {
   const addBtn = e.target.closest('.add-beat');
   if(addBtn){ e.stopPropagation(); addToSetlist(addBtn.dataset.key); return; }
+  const delBtn = e.target.closest('.del-beat');
+  if(delBtn){ e.stopPropagation(); deleteImportedBeat(delBtn.dataset.key); return; }
   const row = e.target.closest('.beat-row');
   if(row) auditionBeat(catalogByKey.get(row.dataset.key));
 });
@@ -856,7 +1277,7 @@ $('nextBeatBtn').addEventListener('click', () => navigateBrowser(1));
 $('randomBeatBtn').addEventListener('click', randomBrowserBeat);
 
 $('progressBar').addEventListener('click', e => {
-  const dur = longestStemDuration() / currentPlaybackRate;
+  const dur = effectiveDuration() / currentPlaybackRate;
   if(!playing || !dur) return;
   const rect = e.currentTarget.getBoundingClientRect();
   Tone.Transport.seconds = Math.min(dur - 0.05, Math.max(0, ((e.clientX - rect.left) / rect.width) * dur));
@@ -902,6 +1323,20 @@ $('exportSetBtn').addEventListener('click', () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
+$('importBeatBtn').addEventListener('click', () => $('importAudioInput').click());
+$('importAudioInput').addEventListener('change', async e => {
+  await importAudioFiles(e.target.files);
+  e.target.value = '';
+});
+document.addEventListener('dragover', e => {
+  if(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) e.preventDefault();
+});
+document.addEventListener('drop', e => {
+  if(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length){
+    e.preventDefault();
+    importAudioFiles(e.dataTransfer.files);
+  }
+});
 $('importSetBtn').addEventListener('click', () => $('importFileInput').click());
 $('importFileInput').addEventListener('change', async e => {
   const file = e.target.files[0];
@@ -910,8 +1345,8 @@ $('importFileInput').addEventListener('change', async e => {
     const data = JSON.parse(await file.text());
     const items = Array.isArray(data) ? data : data.items;
     if(!Array.isArray(items)) throw new Error('Expected an array of set list items');
-    const imported = items.filter(i => i && typeof i.date === 'string' && /^\d+$/.test(String(i.beat)))
-      .map(i => ({ date:i.date, beat:String(i.beat) }));
+    const imported = items.filter(i => i && typeof i.date === 'string' && typeof i.beat === 'string' && i.beat.trim())
+      .map(i => ({ date:i.date, beat:i.beat }));
     setlist = imported;
     setlistIndex = -1;
     playMode = false;
@@ -1029,10 +1464,14 @@ $('connectMidiBtn').addEventListener('click', async () => {
   }
 });
 
-restoreSetlist();
-renderSetlist();
-updateTransportButtons();
-loadCatalog();
+(async () => {
+  await loadImportedBeats();
+  restoreSetlist();
+  renderSetlist();
+  updateTransportButtons();
+  drawWaveform();
+  await loadCatalog();
+})();
 </script>
 </body>
 </html>
