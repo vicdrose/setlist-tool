@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Set List Tool — RC-505 Companion</title>
+<link rel="icon" href="data:,">
 <script src="vendor/Tone.js"></script>
 <style>
   :root{
@@ -421,12 +422,14 @@ let currentDate = DEFAULT_DATE;
 
 async function fetchCatalog(){
   // Local server (node server.js) scans the full RC-505/ folder live.
-  try {
-    const resp = await fetch('api/catalog', { cache:'no-store' });
-    if(resp.ok && (resp.headers.get('content-type') || '').includes('application/json')){
-      return await resp.json();
-    }
-  } catch(e){ /* static host — fall back to generated catalog.json */ }
+  if(location.hostname === 'localhost' || location.hostname === '127.0.0.1'){
+    try {
+      const resp = await fetch('api/catalog', { cache:'no-store' });
+      if(resp.ok && (resp.headers.get('content-type') || '').includes('application/json')){
+        return await resp.json();
+      }
+    } catch(e){ /* fall back to generated catalog.json */ }
+  }
   // GitHub Pages serves the auto-generated catalog for the published folders.
   const resp = await fetch('catalog.json', { cache:'no-store' });
   if(!resp.ok) throw new Error(`HTTP ${resp.status}`);
