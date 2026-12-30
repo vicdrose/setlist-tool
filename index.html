@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <title>Set List Tool — RC-505 Companion</title>
 <link rel="icon" href="data:,">
 <script src="vendor/Tone.js"></script>
@@ -105,6 +108,10 @@
   .browser{display:flex;flex-direction:column;min-height:380px;max-height:540px;}
   .browser-controls{display:flex;flex-direction:column;gap:8px;margin-bottom:10px;}
   .browser-controls select,.browser-controls input[type=search]{width:100%;}
+  .folder-tabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center;}
+  .folder-tab{padding:6px 12px;font-size:12px;border-radius:999px;}
+  .folder-tab.active{background:rgba(229,169,60,0.16);border-color:var(--accent);color:var(--accent-bright);}
+  .version-tag{font-size:10px;color:var(--muted);white-space:nowrap;}
   .nav-row{display:flex;gap:6px;}
   .nav-row button{flex:1;}
 
@@ -196,7 +203,9 @@
     </div>
     <div class="header-actions">
       <button id="refreshBtn" class="small" title="Re-scan RC-505 folders">Refresh</button>
+      <button id="reloadAppBtn" class="small" title="Reload app, bypassing browser cache">Reload App</button>
       <span class="muted" id="folderStatus">loading RC-505/…</span>
+      <span class="version-tag" id="appVersion"></span>
     </div>
   </header>
 
@@ -249,7 +258,13 @@
         <h2>Beat Browser</h2>
       </div>
       <div class="browser-controls">
-        <select id="dateSelect" disabled><option>loading…</option></select>
+        <div class="folder-tabs" id="folderTabs">
+          <span class="muted">FOLDER</span>
+          <button type="button" class="small folder-tab active" data-folder="faves combined">faves combined</button>
+          <button type="button" class="small folder-tab" data-folder="imported beats">imported beats</button>
+          <button type="button" class="small folder-tab" data-folder="singles">singles</button>
+        </div>
+        <select id="dateSelect" disabled style="display:none"><option value="faves combined">faves combined</option></select>
         <input type="search" id="beatFilter" placeholder="Filter beats…" disabled>
         <div class="nav-row">
           <button class="small" id="prevBeatBtn" disabled title="Previous beat (↑)">↑ Prev Beat</button>
@@ -366,6 +381,22 @@
 <input type="file" id="importFileInput" accept=".json,application/json" style="display:none;">
 
 <script>
+// GitHub Pages caches HTML for ~10 min; bypass a stale copy once per session
+// so a freshly deployed version always loads instead of an old broken script.
+(function(){
+  try {
+    const url = new URL(location.href);
+    if(!url.searchParams.has('_v') && !sessionStorage.getItem('setlist-tool.cachebust')){
+      sessionStorage.setItem('setlist-tool.cachebust', '1');
+      url.searchParams.set('_v', String(Date.now()));
+      location.replace(url.toString());
+    }
+  } catch(e){ /* ignore */ }
+})();
+
+const APP_VERSION = '2026-12-30b';
+try { document.getElementById('appVersion').textContent = 'v' + APP_VERSION; } catch(e){}
+
 // =========================================================================
 // Set List Tool — derivative of RC-505/index.html
 // Auto-connects to the sibling RC-505/ folder through server.js (no folder
@@ -625,6 +656,7 @@ async function loadCatalog(){
   currentDate = dates.includes(currentDate) ? currentDate : (defaultDate || '');
   $('dateSelect').value = currentDate;
   $('dateSelect').disabled = dates.length === 0;
+  renderFolderTabs();
   $('beatFilter').disabled = false;
   $('prevBeatBtn').disabled = false;
   $('nextBeatBtn').disabled = false;
@@ -652,6 +684,23 @@ function escapeHtml(s){
 function folderLabel(date){
   if(date === IMPORT_DATE) return 'Local Imports (this browser)';
   return date;
+}
+function renderFolderTabs(){
+  const sel = $('dateSelect');
+  const tabs = $('folderTabs');
+  if(!sel || !tabs) return;
+  const active = sel.value;
+  const label = s => escapeHtml(s);
+  tabs.innerHTML = '<span class="muted">FOLDER</span>' +
+    [...sel.options].map(o => `<button type="button" class="small folder-tab${o.value === active ? ' active' : ''}" data-folder="${label(o.value)}">${label(o.textContent || folderLabel(o.value))}</button>`).join('');
+}
+function selectFolder(folder){
+  const sel = $('dateSelect');
+  if(!sel || ![...sel.options].some(o => o.value === folder)) return;
+  sel.value = folder;
+  currentDate = folder;
+  renderFolderTabs();
+  renderBeatList();
 }
 function isSingleTrack(c){ return beatSlots(c) === 1; }
 function sourceLabel(c){
@@ -696,6 +745,7 @@ function ensureImportedDateOption(){
   if(![...dateSel.options].some(o => o.value === IMPORT_DATE)){
     dateSel.insertAdjacentHTML('beforeend', `<option value="${IMPORT_DATE}">${escapeHtml(folderLabel(IMPORT_DATE))}</option>`);
   }
+  renderFolderTabs();
 }
 
 async function importAudioFiles(fileList){
@@ -735,6 +785,7 @@ async function importAudioFiles(fileList){
     ensureImportedDateOption();
     $('dateSelect').value = IMPORT_DATE;
     currentDate = IMPORT_DATE;
+    renderFolderTabs();
     renderBeatList();
     toggleSetlist(true);
     await loadBeatByKey(beatKey(firstEntry.date, firstEntry.beat), { index:-1, autoPlay:false, mode:false });
@@ -789,6 +840,7 @@ async function deleteImportedBeat(key){
       $('dateSelect').value = fallback;
       currentDate = fallback;
     }
+    renderFolderTabs();
   }
   renderBeatList();
   renderSetlist();
@@ -1649,7 +1701,16 @@ requestAnimationFrame(tickProgress);
 
 // ---------- Event listeners ----------
 $('refreshBtn').addEventListener('click', () => loadCatalog());
-$('dateSelect').addEventListener('change', () => { currentDate = $('dateSelect').value; renderBeatList(); });
+$('reloadAppBtn').addEventListener('click', () => {
+  const url = new URL(location.href);
+  url.searchParams.set('_v', String(Date.now()));
+  location.replace(url.toString());
+});
+$('dateSelect').addEventListener('change', () => { currentDate = $('dateSelect').value; renderFolderTabs(); renderBeatList(); });
+$('folderTabs').addEventListener('click', e => {
+  const btn = e.target.closest('.folder-tab');
+  if(btn && btn.dataset.folder) selectFolder(btn.dataset.folder);
+});
 
 function toggleSetlist(force){
   const panel = $('setlistPanel');

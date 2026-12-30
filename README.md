@@ -12,7 +12,7 @@ Double-click **`start.cmd`**, or run `node server.js` in this folder and open **
 
 Published at **https://vicdrose.github.io/setlist-tool/** from the `main` branch (root directory). Because GitHub Pages has a 1 GB published-site limit, only the selected RC-505 folders committed in this repo are published (currently **`faves combined/`**, plus **`imported beats/`** and **`singles/`** for single-track audio). The rest of the local collection stays out via `.gitignore` and is still available locally with `start.cmd`.
 
-`catalog.json` is generated automatically by `.github/workflows/update-catalog.yml` (via `node generate-catalog.js`) whenever `RC-505/**` changes. The page prefers the live `api/catalog` from `server.js` locally and falls back to `catalog.json` on Pages.
+`catalog.json` is generated automatically by `.github/workflows/update-catalog.yml` (via `node generate-catalog.js`) whenever `RC-505/**` changes. The page prefers the live `api/catalog` from `server.js` locally and falls back to `catalog.json` on Pages. GitHub Pages caches `index.html` for about 10 minutes; the page auto-bypasses a stale copy once per browser session, and **Reload App** in the header forces a fresh load (the header also shows the current version tag).
 
 ## Features
 
