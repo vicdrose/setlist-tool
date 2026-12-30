@@ -381,20 +381,23 @@
 <input type="file" id="importFileInput" accept=".json,application/json" style="display:none;">
 
 <script>
-// GitHub Pages caches HTML for ~10 min; bypass a stale copy once per session
-// so a freshly deployed version always loads instead of an old broken script.
+// GitHub Pages caches HTML for ~10 min; bypass a stale browser copy once per
+// session (retrying periodically if Pages is still serving an older build).
 (function(){
   try {
     const url = new URL(location.href);
-    if(!url.searchParams.has('_v') && !sessionStorage.getItem('setlist-tool.cachebust')){
-      sessionStorage.setItem('setlist-tool.cachebust', '1');
-      url.searchParams.set('_v', String(Date.now()));
+    if(url.searchParams.has('_v')) return;
+    const now = Date.now();
+    const last = Number(sessionStorage.getItem('setlist-tool.cachebust') || 0);
+    if(now - last > 60 * 1000){
+      sessionStorage.setItem('setlist-tool.cachebust', String(now));
+      url.searchParams.set('_v', String(now));
       location.replace(url.toString());
     }
   } catch(e){ /* ignore */ }
 })();
 
-const APP_VERSION = '2026-12-30b';
+const APP_VERSION = '2026-12-30c';
 try { document.getElementById('appVersion').textContent = 'v' + APP_VERSION; } catch(e){}
 
 // =========================================================================
