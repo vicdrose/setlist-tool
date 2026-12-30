@@ -94,6 +94,15 @@
   .deck-row select{flex:1;min-width:0;}
   .deck-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap;}
   .deck-small{font-size:10px;color:var(--muted);}
+  .deck-stems{margin-top:10px;border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:6px;}
+  .deck-stem{display:grid;grid-template-columns:52px auto auto 1fr auto;gap:6px;align-items:center;}
+  .deck-stem-name{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .deck-stem button{padding:4px 6px;font-size:10px;min-width:34px;}
+  .deck-stem input[type=range]{width:100%;min-width:70px;}
+  .deck-stem .readout{width:38px;text-align:right;font-size:10px;}
+  .deck-stem.muted .deck-stem-name{opacity:.45;}
+  .deck-stem.solo button.solo{background:rgba(229,169,60,0.2);border-color:var(--accent);color:var(--accent-bright);}
+  .deck-stem.mute button.mute{background:rgba(201,88,79,0.15);border-color:var(--red);color:#e79a93;}
   @media (max-width:980px){ .dj-grid{grid-template-columns:1fr;} }
   .now-playing{min-width:260px;flex:1;max-width:440px;}
   .now-playing .label{font-size:10px;letter-spacing:1.5px;color:var(--muted);display:block;margin-bottom:3px;}
@@ -299,6 +308,7 @@
         <div class="deck-row"><label>OUTPUT</label><select id="deckOut0" class="deck-out"><option value="">System default</option></select></div>
         <div class="deck-row"><label>VOLUME</label><input type="range" id="deckVol0" min="0" max="1" step="0.01" value="1"><span class="readout" id="deckVolVal0">100%</span></div>
         <div class="deck-row"><label>TEMPO</label><input type="range" id="deckRate0" min="0.5" max="2" step="0.01" value="1"><span class="readout" id="deckRateVal0">100%</span><button class="small" id="deckRateReset0">Reset</button></div>
+        <div class="deck-stems" id="deckStems0" style="display:none"></div>
         <div class="deck-foot">
           <span class="deck-small" id="deckTime0">0:00 / 0:00</span>
           <label class="toggle"><input type="checkbox" id="deckLoop0"> Loop track</label>
@@ -321,6 +331,7 @@
         <div class="deck-row"><label>OUTPUT</label><select id="deckOut1" class="deck-out"><option value="">System default</option></select></div>
         <div class="deck-row"><label>VOLUME</label><input type="range" id="deckVol1" min="0" max="1" step="0.01" value="1"><span class="readout" id="deckVolVal1">100%</span></div>
         <div class="deck-row"><label>TEMPO</label><input type="range" id="deckRate1" min="0.5" max="2" step="0.01" value="1"><span class="readout" id="deckRateVal1">100%</span><button class="small" id="deckRateReset1">Reset</button></div>
+        <div class="deck-stems" id="deckStems1" style="display:none"></div>
         <div class="deck-foot">
           <span class="deck-small" id="deckTime1">0:00 / 0:00</span>
           <label class="toggle"><input type="checkbox" id="deckLoop1"> Loop track</label>
@@ -328,7 +339,7 @@
       </div>
     </div>
     <div class="muted" style="margin-top:10px;line-height:1.6;">
-      Tip: set one deck’s OUTPUT to your speakers and the other to the DDJ-SB2 headphones output (use your browser’s device picker permission when prompted). “Load Selected” loads the highlighted setlist track; clicking a setlist row loads the <span class="hi">armed</span> deck. (Browser audio output selection requires Chrome/Edge and a secure context.)
+      Tip: set one deck’s OUTPUT to your speakers and the other to the DDJ-SB2 headphones output (use your browser’s device picker permission when prompted). “Load Selected” loads the highlighted setlist track; clicking a setlist row loads the <span class="hi">armed</span> deck. 5-track RC-505 beats show per-track mute/solo/volume on the deck. (Browser audio output selection requires Chrome/Edge and a secure context.)
     </div>
   </section>
 
@@ -397,7 +408,7 @@
   } catch(e){ /* ignore */ }
 })();
 
-const APP_VERSION = '2026-12-30c';
+const APP_VERSION = '2026-12-30d';
 try { document.getElementById('appVersion').textContent = 'v' + APP_VERSION; } catch(e){}
 
 // =========================================================================
@@ -1032,7 +1043,7 @@ let armedDeck = 0;
 function makeDeck(i){
   const audio = new Audio();
   audio.preload = 'auto';
-  const d = { i, audio, key:null, title:'—', sub:'Load a setlist track', duration:0, rate:1, volume:1, cuePoint:0, loop:false, sinkId:'', blobUrl:null };
+  const d = { i, audio, key:null, title:'—', sub:'Load a setlist track', duration:0, rate:1, volume:1, cuePoint:0, loop:false, sinkId:'', blobUrl:null, stems:[] };
   audio.addEventListener('loadedmetadata', () => { d.duration = audio.duration || 0; renderDeck(i); });
   audio.addEventListener('timeupdate', () => renderDeckProgress(i));
   audio.addEventListener('ended', () => { d.cuePoint = 0; renderDeck(i); updateTransportButtons(); });
@@ -1041,6 +1052,7 @@ function makeDeck(i){
   audio.addEventListener('error', () => {
     const err = audio.error;
     if(!d.key) return;
+    if(d.stems.length > 1) return; // per-stem audio errors handled separately
     setStatus(`<span class="warn">Deck ${i===0?'A':'B'} could not play this audio${err ? ` (code ${err.code})` : ''}.</span>`);
   });
   return d;
@@ -1054,25 +1066,61 @@ function fmtTime(sec){
 }
 
 function deckLabel(i){ return i === 0 ? 'A' : 'B'; }
+function deckParts(d){ return (d.stems && d.stems.length) ? d.stems : (d.audio ? [{audio:d.audio, volume:1, muted:false, solo:false, name:'Track', loaded:!!d.key, _main:true}] : []); }
+function deckPrimary(d){ const parts = deckParts(d); return parts[0]?.audio || d.audio; }
+function deckIsPlaying(d){ const a = deckPrimary(d); return !!(a && !a.paused); }
+function deckDuration(d){ const a = deckPrimary(d); const dur = a && isFinite(a.duration) && a.duration > 0 ? a.duration : (d.duration || 0); return dur; }
+function deckCurrentTime(d){ const a = deckPrimary(d); return (a && a.currentTime) || 0; }
+function deckAnySolo(d){ return deckParts(d).some(p => p.solo); }
+function deckStemAudible(d, p){ const anySolo = deckAnySolo(d); return !p.muted && (!anySolo || p.solo); }
+function applyDeckStemVolumes(d){
+  const parts = deckParts(d);
+  const anySolo = parts.some(p => p.solo);
+  parts.forEach(p => {
+    const audible = !p.muted && (!anySolo || p.solo);
+    p.audio.volume = audible ? Math.max(0, Math.min(1, (d.volume ?? 1) * (p.volume ?? 1))) : 0;
+  });
+}
 
 function renderDeck(i){
   const d = decks[i];
   $(`deckTitle${i}`).textContent = d.title || '—';
   $(`deckSub${i}`).textContent = d.sub || '';
-  $(`deckState${i}`).textContent = d.audio.paused ? 'stopped' : 'playing';
-  $(`deckState${i}`).className = 'badge ' + (d.audio.paused ? '' : 'full');
-  $(`deckPlay${i}`).textContent = d.audio.paused ? 'Play' : 'Pause';
+  const playing = deckIsPlaying(d);
+  $(`deckState${i}`).textContent = playing ? 'playing' : 'stopped';
+  $(`deckState${i}`).className = 'badge ' + (playing ? 'full' : '');
+  $(`deckPlay${i}`).textContent = playing ? 'Pause' : 'Play';
   $(`deckLoop${i}`).checked = !!d.loop;
   $(`deckWaveLabel${i}`).textContent = d.key ? '' : 'no track loaded';
+  renderDeckStems(i);
   renderDeckProgress(i);
   $(`deck${i}`).classList.toggle('armed-target', armedDeck === i);
-  $(`deck${i}`).classList.toggle('live', !d.audio.paused);
+  $(`deck${i}`).classList.toggle('live', playing);
+}
+
+function renderDeckStems(i){
+  const d = decks[i];
+  const wrap = $(`deckStems${i}`);
+  if(!wrap) return;
+  const parts = (d.stems && d.stems.length > 1) ? d.stems : [];
+  wrap.style.display = parts.length ? '' : 'none';
+  if(!parts.length){ wrap.innerHTML = ''; return; }
+  wrap.innerHTML = parts.map((p, idx) => {
+    const audible = deckStemAudible(d, p);
+    return `<div class="deck-stem ${p.muted ? 'mute' : ''} ${p.solo ? 'solo' : ''} ${!audible ? 'muted' : ''}" data-deck="${i}" data-stem="${idx}">
+      <span class="deck-stem-name" title="${escapeHtml(p.name || `Track ${idx+1}`)}">${escapeHtml(p.name || `Track ${idx+1}`)}</span>
+      <button class="small mute" data-deck="${i}" data-stem="${idx}" data-act="mute">${p.muted ? 'Unmute' : 'Mute'}</button>
+      <button class="small solo" data-deck="${i}" data-stem="${idx}" data-act="solo">${p.solo ? 'Unsolo' : 'Solo'}</button>
+      <input type="range" min="0" max="1" step="0.01" value="${p.volume ?? 1}" data-deck="${i}" data-stem="${idx}" data-act="vol">
+      <span class="readout">${Math.round((p.volume ?? 1) * 100)}%</span>
+    </div>`;
+  }).join('');
 }
 
 function renderDeckProgress(i){
   const d = decks[i];
-  const cur = d.audio.currentTime || 0;
-  const dur = isFinite(d.audio.duration) && d.audio.duration > 0 ? d.audio.duration : (d.duration || 0);
+  const cur = deckCurrentTime(d);
+  const dur = deckDuration(d);
   const pct = dur > 0 ? Math.max(0, Math.min(100, (cur / dur) * 100)) : 0;
   $(`deckWaveFill${i}`).style.width = pct + '%';
   $(`deckTime${i}`).textContent = `${fmtTime(cur)} / ${fmtTime(dur)}`;
@@ -1088,8 +1136,11 @@ function syncDeckOutputLabels(){
 
 function stopAllDecks(resetCue){
   decks.forEach(d => {
-    try { d.audio.pause(); } catch(e) {}
-    if(resetCue){ try { d.audio.currentTime = 0; } catch(e) {} d.cuePoint = 0; }
+    deckParts(d).forEach(p => {
+      try { p.audio.pause(); } catch(e) {}
+      if(resetCue){ try { p.audio.currentTime = 0; } catch(e) {} }
+    });
+    if(resetCue) d.cuePoint = 0;
   });
   renderDj();
 }
@@ -1171,45 +1222,101 @@ function audioBufferToWav(buffer){
   return ab;
 }
 
+function disposeDeckStems(d){
+  (d.stems || []).forEach(p => {
+    try { p.audio.pause(); } catch(e) {}
+    try { p.audio.removeAttribute('src'); p.audio.load(); } catch(e) {}
+  });
+  d.stems = [];
+}
+
+function makeDeckStemAudio(d, url, name){
+  const audio = new Audio();
+  audio.preload = 'auto';
+  audio.src = url;
+  audio.loop = !!d.loop;
+  audio.playbackRate = d.rate;
+  audio.volume = d.volume;
+  const part = { audio, url, name, volume:1, muted:false, solo:false, loaded:false };
+  audio.addEventListener('loadedmetadata', () => {
+    part.loaded = true;
+    if(isFinite(audio.duration) && audio.duration > (d.duration || 0)) d.duration = audio.duration;
+    renderDeck(d.i);
+  });
+  audio.addEventListener('timeupdate', () => { if(deckPrimary(d) === audio) renderDeckProgress(d.i); });
+  audio.addEventListener('ended', () => { d.cuePoint = 0; renderDeck(d.i); updateTransportButtons(); });
+  audio.addEventListener('play', () => { renderDeck(d.i); updateTransportButtons(); updateNowPlaying(); });
+  audio.addEventListener('pause', () => { renderDeck(d.i); updateTransportButtons(); updateNowPlaying(); });
+  audio.addEventListener('error', () => {
+    const err = audio.error;
+    if(!d.key) return;
+    console.warn(`Deck ${deckLabel(d.i)} stem error`, name, err);
+  });
+  return part;
+}
+
+async function syncDeckParts(d){
+  const parts = deckParts(d);
+  if(parts.length <= 1) return;
+  const primary = parts[0].audio;
+  const t = primary.currentTime || 0;
+  parts.slice(1).forEach(p => {
+    if(Math.abs((p.audio.currentTime || 0) - t) > 0.12){
+      try { p.audio.currentTime = t; } catch(e) {}
+    }
+  });
+}
+
 async function loadDeck(i, key, { autoplay=false } = {}){
   const c = catalogByKey.get(key);
   if(!c){ setStatus('<span class="warn">That beat could not be found.</span>'); return; }
   const d = decks[i];
-  const urls = (c.stems || []).filter(Boolean);
-  if(!urls.length){ setStatus('<span class="warn">No audio file found for this entry.</span>'); return; }
-  const wasPlaying = !d.audio.paused;
+  const entries = (c.stems || []).map((url, idx) => url ? ({ url, name: (c.names && c.names[idx]) || `Track ${idx+1}` }) : null).filter(Boolean);
+  if(!entries.length){ setStatus('<span class="warn">No audio file found for this entry.</span>'); return; }
+  const wasPlaying = deckIsPlaying(d);
+
+  // stop and clear previous
+  deckParts(d).forEach(p => { try { p.audio.pause(); } catch(e) {} });
+  disposeDeckStems(d);
+  if(d.blobUrl){ try { URL.revokeObjectURL(d.blobUrl); } catch(e) {} d.blobUrl = null; }
+
   d.key = key;
   d.title = beatTitle(c);
   d.sub = sourceLabel(c);
   d.cuePoint = 0;
-  d.audio.pause();
+  d.duration = 0;
 
   try {
-    let srcUrl = urls[0];
-    let mixed = false;
-    if(urls.length > 1){
-      setStatus(`Mixing <span class="hi">${escapeHtml(beatTitle(c))}</span> for Deck ${deckLabel(i)}…`);
-      const mixedRes = await mixStemsToBlobUrl(urls);
-      // revoke previous blob url if we created one
-      if(d.blobUrl){ try { URL.revokeObjectURL(d.blobUrl); } catch(e) {} d.blobUrl = null; }
-      srcUrl = mixedRes.url;
-      mixed = mixedRes.mixed;
-      if(mixed) d.blobUrl = srcUrl;
-    } else {
-      if(d.blobUrl){ try { URL.revokeObjectURL(d.blobUrl); } catch(e) {} d.blobUrl = null; }
-    }
-    d.audio.src = srcUrl;
-    d.audio.load();
-    d.audio.loop = !!d.loop;
-    d.audio.playbackRate = d.rate;
-    d.audio.volume = d.volume;
+    d.stems = entries.map(e => makeDeckStemAudio(d, e.url, e.name));
+    // keep d.audio as primary for compatibility
+    d.audio = d.stems[0].audio;
+    applyDeckStemVolumes(d);
+
+    // apply sink/output to all stems
     if(d.sinkId && typeof d.audio.setSinkId === 'function'){
-      try { await d.audio.setSinkId(d.sinkId); } catch(e) { console.warn('setSinkId failed', e); /* keep playing on default output */ }
+      for(const p of d.stems){
+        if(typeof p.audio.setSinkId === 'function'){
+          try { await p.audio.setSinkId(d.sinkId); } catch(e) { console.warn('setSinkId failed', e); }
+        }
+      }
     }
+
     renderDeck(i);
-    setStatus(`Loaded <span class="hi">${escapeHtml(d.title)}</span> on <span class="hi">Deck ${deckLabel(i)}</span>${mixed ? ' <span class="muted">(stems mixed)</span>' : ''}.`);
+    const multi = d.stems.length > 1;
+    setStatus(`Loaded <span class="hi">${escapeHtml(d.title)}</span> on <span class="hi">Deck ${deckLabel(i)}</span>${multi ? ` <span class="muted">(${d.stems.length} tracks)</span>` : ''}.`);
+
+    // wait for metadata on at least primary
+    await new Promise(resolve => {
+      const a = d.audio;
+      if(a.readyState >= 1) return resolve();
+      const done = () => { a.removeEventListener('loadedmetadata', done); a.removeEventListener('error', done); resolve(); };
+      a.addEventListener('loadedmetadata', done, { once:true });
+      a.addEventListener('error', done, { once:true });
+      setTimeout(done, 4000);
+    });
+
     if(autoplay || wasPlaying){
-      try { await d.audio.play(); } catch(e) { console.warn('Deck play failed', e); }
+      await playDeckInternal(d);
     }
   } catch(err){
     console.error('Deck load error', err);
@@ -1217,6 +1324,19 @@ async function loadDeck(i, key, { autoplay=false } = {}){
   }
   updateTransportButtons();
   updateNowPlaying();
+}
+
+async function playDeckInternal(d){
+  const parts = deckParts(d);
+  if(!parts.length) return;
+  applyDeckStemVolumes(d);
+  // sync before play
+  const t = parts[0].audio.currentTime || 0;
+  parts.forEach(p => { try { if(Math.abs((p.audio.currentTime||0)-t) > 0.12) p.audio.currentTime = t; } catch(e) {} });
+  // start all; if one fails, others may still play
+  const results = await Promise.allSettled(parts.map(p => p.audio.play()));
+  const failed = results.filter(r => r.status === 'rejected');
+  if(failed.length === results.length) throw failed[0].reason || new Error('Play failed');
 }
 
 function selectedSetlistIndex(){
@@ -1235,31 +1355,36 @@ async function loadSelectedToDeck(i){
 async function toggleDeckPlay(i){
   const d = decks[i];
   if(!d.key){ await loadSelectedToDeck(i); if(!decks[i].key) return; }
-  if(d.audio.paused){
-    try { await d.audio.play(); } catch(e) { setStatus(`<span class="warn">Deck ${deckLabel(i)} play failed: ${escapeHtml(e.message || String(e))}</span>`); }
+  if(!deckIsPlaying(d)){
+    try { await playDeckInternal(d); } catch(e) { setStatus(`<span class="warn">Deck ${deckLabel(i)} play failed: ${escapeHtml(e.message || String(e))}</span>`); }
   } else {
-    d.cuePoint = d.audio.currentTime || 0;
-    d.audio.pause();
+    d.cuePoint = deckCurrentTime(d) || 0;
+    deckParts(d).forEach(p => { try { p.audio.pause(); } catch(e) {} });
   }
   renderDeck(i); updateTransportButtons(); updateNowPlaying();
 }
 
 function cueDeck(i){
   const d = decks[i];
-  d.audio.pause();
-  try { d.audio.currentTime = d.cuePoint || 0; } catch(e) {}
+  deckParts(d).forEach(p => { try { p.audio.pause(); } catch(e) {} });
+  const t = d.cuePoint || 0;
+  deckParts(d).forEach(p => { try { p.audio.currentTime = t; } catch(e) {} });
   renderDeck(i); updateTransportButtons(); updateNowPlaying();
 }
 
 async function applyDeckOutput(i, sinkId){
   const d = decks[i];
   d.sinkId = sinkId || '';
-  if(typeof d.audio.setSinkId !== 'function'){
+  const parts = deckParts(d);
+  const any = parts[0]?.audio;
+  if(!any || typeof any.setSinkId !== 'function'){
     setStatus('<span class="warn">Per-deck audio output selection is not supported in this browser. Use Chrome/Edge on desktop.</span>');
     return;
   }
   try {
-    await d.audio.setSinkId(d.sinkId || '');
+    for(const p of parts){
+      if(typeof p.audio.setSinkId === 'function') await p.audio.setSinkId(d.sinkId || '');
+    }
   } catch(err){
     console.warn('setSinkId error', err);
     setStatus(`<span class="warn">Could not set Deck ${deckLabel(i)} output: ${escapeHtml(err.message || String(err))}. You may need to allow audio device permission.</span>`);
@@ -1317,13 +1442,13 @@ function scheduleAutoAdvance(){
 
 function updateTransportButtons(){
   if(isDjMode()){
-    const anyPlaying = decks.some(d => !d.audio.paused);
+    const anyPlaying = decks.some(d => deckIsPlaying(d));
     const hasAny = decks.some(d => !!d.key) || setlist.length > 0;
     $('stopBtn').disabled = !anyPlaying;
     $('playSetBtn').disabled = !hasAny;
     $('prevSetBtn').disabled = setlist.length === 0;
     $('nextSetBtn').disabled = setlist.length === 0;
-    $('playSetBtn').textContent = (!decks[0].audio.paused) ? 'Pause Deck A' : 'Play Deck A';
+    $('playSetBtn').textContent = deckIsPlaying(decks[0]) ? 'Pause Deck A' : 'Play Deck A';
     return;
   }
   const hasAudio = tracks.slice(0, activeSlots).some(t => t.loaded);
@@ -1338,7 +1463,7 @@ function updateNowPlaying(){
   if(isDjMode()){
     const parts = decks.map(d => {
       const name = d.key ? d.title : '—';
-      return `Deck ${deckLabel(d.i)}: ${name}${(!d.audio.paused) ? ' ▶' : ''}`;
+      return `Deck ${deckLabel(d.i)}: ${name}${deckIsPlaying(d) ? ' ▶' : ''}`;
     });
     $('nowPlaying').textContent = parts.join('  |  ');
     updateTransportButtons();
@@ -2006,28 +2131,60 @@ function bindDjControls(){
     $('deckArm'+i).addEventListener('click', () => setArmedDeck(i));
     $('deckVol'+i).addEventListener('input', e => {
       decks[i].volume = parseFloat(e.target.value);
-      decks[i].audio.volume = decks[i].volume;
       $('deckVolVal'+i).textContent = `${Math.round(decks[i].volume*100)}%`;
+      applyDeckStemVolumes(decks[i]);
     });
     $('deckRate'+i).addEventListener('input', e => {
       decks[i].rate = parseFloat(e.target.value);
-      decks[i].audio.playbackRate = decks[i].rate;
       $('deckRateVal'+i).textContent = `${Math.round(decks[i].rate*100)}%`;
+      deckParts(decks[i]).forEach(p => { p.audio.playbackRate = decks[i].rate; });
     });
     $('deckRateReset'+i).addEventListener('click', () => {
-      decks[i].rate = 1; decks[i].audio.playbackRate = 1;
-      $('deckRate'+i).value = '1'; $('deckRateVal'+i).textContent = '100%';
+      decks[i].rate = 1;
+      $('deckRate'+i).value = '1';
+      $('deckRateVal'+i).textContent = '100%';
+      deckParts(decks[i]).forEach(p => { p.audio.playbackRate = 1; });
     });
-    $('deckLoop'+i).addEventListener('change', e => { decks[i].loop = e.target.checked; decks[i].audio.loop = decks[i].loop; });
+    $('deckLoop'+i).addEventListener('change', e => {
+      decks[i].loop = e.target.checked;
+      deckParts(decks[i]).forEach(p => { p.audio.loop = !!decks[i].loop; });
+    });
     $('deckWave'+i).addEventListener('click', e => {
-      const d = decks[i]; const dur = d.audio.duration || d.duration || 0; if(!dur) return;
+      const d = decks[i]; const dur = deckDuration(d); if(!dur) return;
       const rect = e.currentTarget.getBoundingClientRect();
       const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-      d.audio.currentTime = pct * dur;
+      const t = pct * dur;
+      deckParts(d).forEach(p => { try { p.audio.currentTime = t; } catch(err) {} });
       renderDeckProgress(i);
     });
     $('deckOut'+i).addEventListener('focus', ensureOutputPermission, { once:true });
     $('deckOut'+i).addEventListener('change', async e => { await ensureOutputPermission(); await applyDeckOutput(i, e.target.value); });
+
+    const stemsWrap = $('deckStems'+i);
+    stemsWrap.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-act]');
+      if(!btn) return;
+      const d = decks[i];
+      const idx = parseInt(btn.dataset.stem, 10);
+      const part = d.stems[idx];
+      if(!part) return;
+      if(btn.dataset.act === 'mute'){ part.muted = !part.muted; }
+      if(btn.dataset.act === 'solo'){ part.solo = !part.solo; }
+      applyDeckStemVolumes(d);
+      renderDeckStems(i);
+    });
+    stemsWrap.addEventListener('input', e => {
+      const input = e.target.closest('input[data-act="vol"]');
+      if(!input) return;
+      const d = decks[i];
+      const idx = parseInt(input.dataset.stem, 10);
+      const part = d.stems[idx];
+      if(!part) return;
+      part.volume = parseFloat(input.value);
+      const readout = input.parentElement.querySelector('.readout');
+      if(readout) readout.textContent = Math.round(part.volume*100)+'%';
+      applyDeckStemVolumes(d);
+    });
   });
   if(navigator.mediaDevices && navigator.mediaDevices.addEventListener){
     navigator.mediaDevices.addEventListener('devicechange', refreshAudioOutputs);
