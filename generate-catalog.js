@@ -27,7 +27,7 @@ function isInside(base, target){
 }
 
 function urlPath(relFromRoot){
-  return relFromRoot.split(path.sep).map(encodeURIComponent).join('/');
+  return relFromRoot.replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/');
 }
 
 function firstWav(dirPath){
