@@ -353,7 +353,7 @@
   </section>
 
   <div class="status" id="statusLine">
-    Loading <span class="hi">RC-505/</span> automatically… no folder picker and no manifest needed.
+    Loading <span class="hi">RC-505/</span> automatically… pick a folder (faves, imported beats, singles) and build a set list.
   </div>
 </div>
 
@@ -376,6 +376,12 @@ const IMPORT_DATE = 'Imported';
 
 const $ = (id) => document.getElementById(id);
 function setStatus(html){ $('statusLine').innerHTML = html; }
+window.addEventListener('error', e => {
+  try { setStatus(`<span class="warn">Error: ${escapeHtml(e.message || String(e.error || e))}</span>`); } catch(_) {}
+});
+window.addEventListener('unhandledrejection', e => {
+  try { const msg = e.reason && e.reason.message ? e.reason.message : String(e.reason || e); setStatus(`<span class="warn">Error: ${escapeHtml(msg)}</span>`); } catch(_) {}
+});
 function beatKey(date, beat){ return `${date}::${beat}`; }
 function beatTitle(c){ return c.title || `Beat ${c.beat}`; }
 function beatSlots(c){ return c.slotCount || NUM_TRACKS; }
@@ -910,7 +916,7 @@ function renderSetlist(){
       : '';
     return `<div class="set-row${idx === setlistIndex ? ' active' : ''}" draggable="true" data-idx="${idx}" data-key="${escapeHtml(key)}">
       <span class="set-idx">${String(idx+1).padStart(2,'0')}</span>
-      <div class="beat-meta"><div class="title">${escapeHtml(title)}</div><div class="sub">${sub}</div></div>
+      <div class="beat-meta"><div class="title">${escapeHtml(title)}</div><div class="sub">${escapeHtml(sub)}</div></div>
       ${badge}
       <div class="row-actions">
         ${djBtns}
@@ -923,20 +929,23 @@ function renderSetlist(){
 }
 
 // ---------- App mode (stem mixer vs DJ 2-deck for DDJ-SB2) ----------
-let appMode = localStorage.getItem('setlist-tool.mode') || 'stem'; // 'stem' | 'dj'
+let appMode = 'stem'; // 'stem' | 'dj'
+try { appMode = localStorage.getItem('setlist-tool.mode') || 'stem'; } catch(e) { appMode = 'stem'; }
 function isDjMode(){ return appMode === 'dj'; }
 
 function applyMode(){
-  isDjMode(); // noop but keeps intent clear
-  $('djPanel').hidden = !isDjMode();
-  $('mixerPanel').hidden = isDjMode();
-  $('modeStemBtn').classList.toggle('active', !isDjMode());
-  $('modeDjBtn').classList.toggle('active', isDjMode());
-  $('loopSetWrap').style.display = isDjMode() ? 'none' : '';
-  $('progressBar').style.display = isDjMode() ? 'none' : '';
-  $('playSetBtn').textContent = isDjMode() ? 'Play Deck A' : 'Play Set';
-  $('prevSetBtn').title = isDjMode() ? 'Load previous setlist item to armed deck (P)' : 'Previous setlist item (P)';
-  $('nextSetBtn').title = isDjMode() ? 'Load next setlist item to armed deck (N)' : 'Next setlist item (N)';
+  const dj = isDjMode();
+  const djPanel = $('djPanel');
+  const mixerPanel = $('mixerPanel');
+  if(djPanel) djPanel.hidden = !dj;
+  if(mixerPanel) mixerPanel.hidden = dj;
+  $('modeStemBtn').classList.toggle('active', !dj);
+  $('modeDjBtn').classList.toggle('active', dj);
+  $('loopSetWrap').style.display = dj ? 'none' : '';
+  $('progressBar').style.display = dj ? 'none' : '';
+  $('playSetBtn').textContent = dj ? 'Play Deck A' : 'Play Set';
+  $('prevSetBtn').title = dj ? 'Load previous setlist item to armed deck (P)' : 'Previous setlist item (P)';
+  $('nextSetBtn').title = dj ? 'Load next setlist item to armed deck (N)' : 'Next setlist item (N)';
   try { localStorage.setItem('setlist-tool.mode', appMode); } catch(e) {}
   updateNowPlaying();
   renderSetlist();
@@ -947,8 +956,8 @@ function setMode(mode){
   if(mode !== 'stem' && mode !== 'dj') return;
   if(appMode === mode) return;
   // stop active playback when switching modes to avoid double audio
-  if(playing) stopPlayback();
-  stopAllDecks(false);
+  try { if(playing) stopPlayback(); } catch(e) { console.warn(e); }
+  try { stopAllDecks(false); } catch(e) { console.warn(e); }
   appMode = mode;
   applyMode();
   setStatus(isDjMode()
@@ -963,8 +972,7 @@ let armedDeck = 0;
 function makeDeck(i){
   const audio = new Audio();
   audio.preload = 'auto';
-  audio.crossOrigin = 'anonymous';
-  const d = { i, audio, key:null, title:'—', sub:'Load a setlist track', duration:0, rate:1, volume:1, cuePoint:0, loop:false, sinkId:'' };
+  const d = { i, audio, key:null, title:'—', sub:'Load a setlist track', duration:0, rate:1, volume:1, cuePoint:0, loop:false, sinkId:'', blobUrl:null };
   audio.addEventListener('loadedmetadata', () => { d.duration = audio.duration || 0; renderDeck(i); });
   audio.addEventListener('timeupdate', () => renderDeckProgress(i));
   audio.addEventListener('ended', () => { d.cuePoint = 0; renderDeck(i); updateTransportButtons(); });
@@ -1033,13 +1041,19 @@ function setArmedDeck(i){
 
 async function mixStemsToBlobUrl(urls){
   // Mix multiple stems down to one WAV blob URL for 2-deck playback.
-  const ctx = Tone.getContext().rawContext;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = Ctx ? new Ctx() : Tone.getContext().rawContext;
   const buffers = [];
   for(const url of urls){
     const resp = await fetch(url);
     if(!resp.ok) throw new Error(`HTTP ${resp.status} for ${url}`);
     const arr = await resp.arrayBuffer();
-    buffers.push(await ctx.decodeAudioData(arr.slice(0)));
+    // decodeAudioData has different signatures across browsers
+    const buf = await new Promise((resolve, reject) => {
+      const p = ctx.decodeAudioData(arr.slice(0), resolve, reject);
+      if(p && typeof p.then === 'function') p.then(resolve, reject);
+    });
+    buffers.push(buf);
   }
   if(buffers.length === 1){
     // no mix needed; return original url
@@ -1062,6 +1076,7 @@ async function mixStemsToBlobUrl(urls){
   if(peak > 1){ const g = 1/peak; for(let ch=0; ch<channels; ch++){ const d=out.getChannelData(ch); for(let i=0;i<d.length;i++) d[i]*=g; } }
   const wav = audioBufferToWav(out);
   const blob = new Blob([wav], { type:'audio/wav' });
+  try { if(ctx && ctx.close && ctx !== Tone.getContext().rawContext) await ctx.close(); } catch(e) {}
   return { url: URL.createObjectURL(blob), duration: out.duration, mixed:true };
 }
 
@@ -1129,7 +1144,7 @@ async function loadDeck(i, key, { autoplay=false } = {}){
     d.audio.playbackRate = d.rate;
     d.audio.volume = d.volume;
     if(d.sinkId && typeof d.audio.setSinkId === 'function'){
-      try { await d.audio.setSinkId(d.sinkId); } catch(e) { console.warn('setSinkId failed', e); }
+      try { await d.audio.setSinkId(d.sinkId); } catch(e) { console.warn('setSinkId failed', e); /* keep playing on default output */ }
     }
     renderDeck(i);
     setStatus(`Loaded <span class="hi">${escapeHtml(d.title)}</span> on <span class="hi">Deck ${deckLabel(i)}</span>${mixed ? ' <span class="muted">(stems mixed)</span>' : ''}.`);
@@ -1198,7 +1213,8 @@ async function refreshAudioOutputs(){
   const outputs = devices.filter(d => d.kind === 'audiooutput');
   const selects = [ $('deckOut0'), $('deckOut1') ];
   selects.forEach((sel, i) => {
-    const current = decks[i].sinkId || '';
+    if(!sel) return;
+    const current = (decks[i] && decks[i].sinkId) || '';
     sel.innerHTML = '<option value="">System default</option>' + outputs.map((o, idx) => {
       const label = o.label || `Output ${idx+1} (allow device access to see name)`;
       return `<option value="${escapeHtml(o.deviceId)}">${escapeHtml(label)}</option>`;
@@ -1244,11 +1260,10 @@ function updateTransportButtons(){
     const anyPlaying = decks.some(d => !d.audio.paused);
     const hasAny = decks.some(d => !!d.key) || setlist.length > 0;
     $('stopBtn').disabled = !anyPlaying;
-    $('playSetBtn').disabled = setlist.length === 0 && !decks[0].key;
+    $('playSetBtn').disabled = !hasAny;
     $('prevSetBtn').disabled = setlist.length === 0;
     $('nextSetBtn').disabled = setlist.length === 0;
-    $('playSetBtn').textContent = (!decks[0].audio.paused) ? 'Pause Deck A' : (decks[0].key ? 'Play Deck A' : 'Play Deck A');
-    if(!hasAny) $('playSetBtn').disabled = true;
+    $('playSetBtn').textContent = (!decks[0].audio.paused) ? 'Pause Deck A' : 'Play Deck A';
     return;
   }
   const hasAudio = tracks.slice(0, activeSlots).some(t => t.loaded);
@@ -1256,6 +1271,7 @@ function updateTransportButtons(){
   $('playSetBtn').disabled = setlist.length === 0;
   $('prevSetBtn').disabled = setlist.length === 0;
   $('nextSetBtn').disabled = setlist.length === 0;
+  $('playSetBtn').textContent = 'Play Set';
 }
 
 function updateNowPlaying(){
