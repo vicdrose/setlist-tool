@@ -22,6 +22,7 @@ const PLAIN_AUDIO_FOLDERS = [
   { dir: path.join(ROOT, 'beats'), label: 'beats' },
   { dir: path.join(ROOT, 'singles'), label: 'singles' },
 ];
+const SETLISTS_DIR = path.join(ROOT, 'set lists');
 
 const MIME = {
   '.html':'text/html; charset=utf-8',
@@ -112,6 +113,20 @@ function scanAudioFolder(dirPath, label, urlPrefix){
   return beats;
 }
 
+function scanSetlists(){
+  let files;
+  try { files = fs.readdirSync(SETLISTS_DIR, { withFileTypes:true }); } catch(e){ return []; }
+  return files
+    .filter(e => e.isFile() && e.name.toLowerCase().endsWith('.json'))
+    .map(e => e.name)
+    .sort((a,b) => a.localeCompare(b, undefined, { numeric:true, sensitivity:'base' }))
+    .map(name => ({
+      name,
+      title: name.replace(/\.json$/i, ''),
+      file: 'set lists/' + encodeURIComponent(name),
+    }));
+}
+
 function scanCatalog(){
   const beats = [];
 
@@ -159,7 +174,7 @@ function scanCatalog(){
       if(!dates.includes(name)) dates.push(name);
     }
   }
-  return { root:'RC-505', dates, beats };
+  return { root:'RC-505', dates, beats, setlists:scanSetlists() };
 }
 
 function serveFile(req, res, filePath){

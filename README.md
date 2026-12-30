@@ -10,14 +10,14 @@ Double-click **`start.cmd`**, or run `node server.js` in this folder and open **
 
 ## GitHub Pages
 
-Published at **https://vicdrose.github.io/setlist-tool/** from the `main` branch (root directory). Because GitHub Pages has a 1 GB published-site limit, the selected audio folders committed in this repo are published: **`RC-505/faves combined/`** (5-stem RC-505 dumps), plus top-level **`beats/`** and **`singles/`** for single-track audio. The rest of the local collection stays out via `.gitignore` and is still available locally with `start.cmd`.
+Published at **https://vicdrose.github.io/setlist-tool/** from the `main` branch (root directory). Because GitHub Pages has a 1 GB published-site limit, the selected audio folders committed in this repo are published: **`RC-505/faves combined/`** (5-stem RC-505 dumps), top-level **`beats/`** and **`singles/`** for single-track audio, and **`set lists/`** for saved set list JSONs. The rest of the local collection stays out via `.gitignore` and is still available locally with `start.cmd`.
 
-`catalog.json` is generated automatically by `.github/workflows/update-catalog.yml` (via `node generate-catalog.js`) whenever `RC-505/**` changes. The page prefers the live `api/catalog` from `server.js` locally and falls back to `catalog.json` on Pages. GitHub Pages caches `index.html` for about 10 minutes; the page auto-bypasses a stale copy once per browser session, and **Reload App** in the header forces a fresh load (the header also shows the current version tag).
+`catalog.json` is generated automatically by `.github/workflows/update-catalog.yml` (via `node generate-catalog.js`) whenever `RC-505/**`, `beats/**`, `singles/**`, or `set lists/**` changes. The page prefers the live `api/catalog` from `server.js` locally and falls back to `catalog.json` on Pages. GitHub Pages caches `index.html` for about 10 minutes; the page auto-bypasses a stale copy once per browser session, and **Reload App** in the header forces a fresh load (the header also shows the current version tag).
 
 ## Features
 
 - **Beat browser:** folder-based (no "All dates"). Pick a folder like `faves combined`, `beats`, or `singles`, filter by text, click a beat to audition it, ↑/↓ and Random navigation.
-- **Set list:** collapsible ▶/▼ section above the Beat Browser; `+ Set` appends beats in order; drag rows or use ↑/↓ to reorder; click a row to load it; **Play Set** plays through the list with automatic advance when each beat ends; **Loop set**, Import/Export JSON, and automatic browser-local persistence.
+- **Set list:** collapsible ▶/▼ section above the Beat Browser; `+ Set` appends beats in order; drag rows or use ↑/↓ to reorder; click a row to load it; **Play Set** plays through the list with automatic advance when each beat ends; **Loop set**, Import/Export JSON, and automatic browser-local persistence. **Saved Sets…** loads any JSON from the repo's `set lists/` folder directly into the active set list (both locally and on Pages).
 - **Repo-backed single-track folders:** drop audio files (WAV/MP3/OGG/M4A/AAC/FLAC/WebM/AIFF) into top-level `beats/` or `singles/`, hit **Refresh** (or regenerate `catalog.json`), and they show up as 1-track beats you can add to the set list like any other beat. Commit/push those files to grow the library on GitHub over time.
 - **+ Local Import:** (or drag-and-drop audio files anywhere on the page) imports a file as a 1-track beat saved only in this browser's IndexedDB (not added to the repo). Useful for quick tryouts; delete with `×`.
 - **DJ 2-Deck mode (Pioneer DDJ-SB2):** switch to **DJ 2-Deck** to get two independent deck players (A/B). Load tracks directly from the set list (click a row to load the armed deck, or use A/B buttons). Each deck has play/pause, cue, seek, volume, tempo, and loop. Each deck can be routed to a different audio output device via the browser’s output selector (e.g. Deck A → speakers, Deck B → DDJ-SB2 headphones) so you can cue in headphones and play to master. When a 5-track RC-505 beat is loaded, the deck shows all 5 tracks with per-track **Mute / Solo / Volume** controls (1-track beats stay simple). (Per-deck output selection requires Chrome/Edge on a secure context; allow audio-device permission when prompted.)
@@ -42,6 +42,8 @@ Published at **https://vicdrose.github.io/setlist-tool/** from the `main` branch
     my loop.wav
   singles/                        (single-track DJ singles; grows over time)
     some song.mp3
+  set lists/                      (saved set list JSONs, loadable via "Saved Sets…")
+    my set.json
 ```
 
 - **RC-505 stem folders:** Beat/stem folders or files named `<beat>_<stem>` (or `<beat>-<stem>`) are grouped into beats of up to 5 stems. Dumps that hold `<beat>_<stem>` folders directly (like `WAVE - favs 2 bkup`) are also recognized.

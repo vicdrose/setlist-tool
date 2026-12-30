@@ -4,6 +4,9 @@ on:
   push:
     paths:
       - 'RC-505/**'
+      - 'beats/**'
+      - 'singles/**'
+      - 'set lists/**'
   workflow_dispatch:
 
 permissions:

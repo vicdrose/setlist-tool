@@ -1,9 +1,9 @@
 // generate-catalog.js
 //
 // Generates catalog.json for the static GitHub Pages deployment by scanning
-// whatever RC-505/ folders are present in this repo (only "faves combined"
-// is committed). Runs automatically in GitHub Actions whenever RC-505/ changes
-// and can also be run locally with: node generate-catalog.js
+// the committed folders (RC-505/faves combined/, beats/, singles/) and the
+// saved set list JSONs in "set lists/". Runs automatically in GitHub Actions
+// whenever those folders change, or locally with: node generate-catalog.js
 
 const fs = require('fs');
 const path = require('path');
@@ -19,6 +19,7 @@ const PLAIN_AUDIO_FOLDERS = [
   { dir: path.join(ROOT, 'beats'), label: 'beats' },
   { dir: path.join(ROOT, 'singles'), label: 'singles' },
 ];
+const SETLISTS_DIR = path.join(ROOT, 'set lists');
 
 function isInside(base, target){
   const rel = path.relative(base, target);
@@ -96,6 +97,20 @@ function scanAudioFolder(dirPath, label, urlPrefix){
   return beats;
 }
 
+function scanSetlists(){
+  let files;
+  try { files = fs.readdirSync(SETLISTS_DIR, { withFileTypes:true }); } catch(e){ return []; }
+  return files
+    .filter(e => e.isFile() && e.name.toLowerCase().endsWith('.json'))
+    .map(e => e.name)
+    .sort((a,b) => a.localeCompare(b, undefined, { numeric:true, sensitivity:'base' }))
+    .map(name => ({
+      name,
+      title: name.replace(/\.json$/i, ''),
+      file: 'set lists/' + encodeURIComponent(name),
+    }));
+}
+
 function main(){
   // Optional filter: node generate-catalog.js "faves combined"
   const only = process.argv[2]
@@ -147,9 +162,10 @@ function main(){
       if(!dates.includes(name)) dates.push(name);
     }
   }
-  const catalog = { root:'RC-505', dates, beats };
+  const setlists = scanSetlists();
+  const catalog = { root:'RC-505', dates, beats, setlists };
   fs.writeFileSync(OUTPUT, JSON.stringify(catalog));
-  console.log(`Wrote catalog.json — ${catalog.beats.length} beat(s) in ${catalog.dates.length} folder(s): ${catalog.dates.join(', ')}`);
+  console.log(`Wrote catalog.json — ${catalog.beats.length} beat(s) in ${catalog.dates.length} folder(s): ${catalog.dates.join(', ')}; ${setlists.length} saved set list(s)`);
 }
 
 main();

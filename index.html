@@ -250,6 +250,7 @@
       <h2>Set List</h2>
       <div class="head-actions">
         <button class="small primary" id="importBeatBtn" title="Import an audio file as a one-track beat">+ Import Beat</button>
+        <select id="savedSetSelect" class="small" title="Load a saved set list from the set lists/ folder" disabled style="max-width:180px;"><option value="">Saved Sets…</option></select>
         <button class="small" id="importSetBtn" title="Import a saved set list JSON">Import Set</button>
         <button class="small" id="exportSetBtn" disabled>Export</button>
         <button class="small danger" id="clearSetBtn" disabled>Clear</button>
@@ -408,7 +409,7 @@
   } catch(e){ /* ignore */ }
 })();
 
-const APP_VERSION = '2026-12-30e';
+const APP_VERSION = '2026-12-30f';
 try { document.getElementById('appVersion').textContent = 'v' + APP_VERSION; } catch(e){}
 
 // =========================================================================
@@ -673,6 +674,7 @@ async function loadCatalog(){
   $('dateSelect').value = currentDate;
   $('dateSelect').disabled = dates.length === 0;
   renderFolderTabs();
+  renderSavedSetSelect(data.setlists || []);
   $('beatFilter').disabled = false;
   $('prevBeatBtn').disabled = false;
   $('nextBeatBtn').disabled = false;
@@ -717,6 +719,15 @@ function selectFolder(folder){
   currentDate = folder;
   renderFolderTabs();
   renderBeatList();
+}
+function renderSavedSetSelect(setlists){
+  const sel = $('savedSetSelect');
+  if(!sel) return;
+  const current = sel.value;
+  sel.innerHTML = '<option value="">Saved Sets…</option>' +
+    setlists.map(s => `<option value="${escapeHtml(s.file)}">${escapeHtml(s.title)}</option>`).join('');
+  sel.disabled = setlists.length === 0;
+  if([...sel.options].some(o => o.value === current)) sel.value = current;
 }
 function isSingleTrack(c){ return beatSlots(c) === 1; }
 function sourceLabel(c){
@@ -1988,27 +1999,42 @@ document.addEventListener('drop', e => {
     importAudioFiles(e.dataTransfer.files);
   }
 });
+function applySetlistItems(items, label){
+  if(!Array.isArray(items)) throw new Error('Expected an array of set list items');
+  const imported = items.filter(i => i && typeof i.date === 'string' && typeof i.beat === 'string' && i.beat.trim())
+    .map(i => ({ date:i.date, beat:i.beat }));
+  setlist = imported;
+  setlistIndex = -1;
+  playMode = false;
+  clearAutoAdvance();
+  saveSetlist();
+  renderSetlist();
+  updateTransportButtons();
+  const missing = imported.filter(i => !catalogByKey.has(beatKey(i.date, i.beat))).length;
+  setStatus(`Loaded <span class="ok">${imported.length} entries</span> from ${escapeHtml(label)}${missing ? ` <span class="warn">(${missing} not found in the audio folders — likely browser-only imports from another machine)</span>` : ''}.`);
+}
 $('importSetBtn').addEventListener('click', () => $('importFileInput').click());
 $('importFileInput').addEventListener('change', async e => {
   const file = e.target.files[0];
   if(!file) return;
   try {
     const data = JSON.parse(await file.text());
-    const items = Array.isArray(data) ? data : data.items;
-    if(!Array.isArray(items)) throw new Error('Expected an array of set list items');
-    const imported = items.filter(i => i && typeof i.date === 'string' && typeof i.beat === 'string' && i.beat.trim())
-      .map(i => ({ date:i.date, beat:i.beat }));
-    setlist = imported;
-    setlistIndex = -1;
-    playMode = false;
-    clearAutoAdvance();
-    saveSetlist();
-    renderSetlist();
-    updateTransportButtons();
-    const missing = imported.filter(i => !catalogByKey.has(beatKey(i.date, i.beat))).length;
-    setStatus(`Imported <span class="ok">${imported.length} entries</span>${missing ? ` <span class="warn">(${missing} not in RC-505/)</span>` : ''}.`);
+    applySetlistItems(Array.isArray(data) ? data : data.items, file.name);
   } catch(err) {
     setStatus(`<span class="warn">Import failed: ${err.message}</span>`);
+  }
+  e.target.value = '';
+});
+$('savedSetSelect').addEventListener('change', async e => {
+  const file = e.target.value;
+  if(!file) return;
+  try {
+    const resp = await fetch(file, { cache:'no-store' });
+    if(!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+    applySetlistItems(Array.isArray(data) ? data : data.items, file);
+  } catch(err) {
+    setStatus(`<span class="warn">Could not load saved set list: ${err.message}</span>`);
   }
   e.target.value = '';
 });
