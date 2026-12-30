@@ -69,6 +69,29 @@
   }
   .transport-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
   .transport-group.right{gap:10px;}
+  .mode-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .mode-pill{padding:6px 10px;font-size:11px;border-radius:999px;}
+  .mode-pill.active{background:rgba(229,169,60,0.16);border-color:var(--accent);color:var(--accent-bright);}
+
+  .dj-panel{margin-bottom:14px;}
+  .dj-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  .deck{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:12px;min-width:0;}
+  .deck.armed-target{border-color:var(--accent-dim);box-shadow:0 0 0 1px rgba(229,169,60,0.15) inset;}
+  .deck.live{border-color:var(--accent);}
+  .deck-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;}
+  .deck-title{font-size:12px;font-weight:700;letter-spacing:1px;color:var(--accent);text-transform:uppercase;}
+  .deck-track{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:18px;}
+  .deck-sub{font-size:10px;color:var(--muted);margin-top:2px;min-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .deck-wave{height:52px;background:var(--bg);border:1px solid var(--line);border-radius:4px;margin:10px 0;position:relative;overflow:hidden;cursor:pointer;}
+  .deck-wave-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(229,169,60,0.22);border-right:2px solid var(--accent);}
+  .deck-wave-label{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--muted);pointer-events:none;}
+  .deck-controls{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;}
+  .deck-row{display:flex;align-items:center;gap:8px;margin-bottom:8px;}
+  .deck-row label{font-size:10px;letter-spacing:1px;color:var(--muted);width:52px;flex:0 0 52px;}
+  .deck-row select{flex:1;min-width:0;}
+  .deck-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap;}
+  .deck-small{font-size:10px;color:var(--muted);}
+  @media (max-width:980px){ .dj-grid{grid-template-columns:1fr;} }
   .now-playing{min-width:260px;flex:1;max-width:440px;}
   .now-playing .label{font-size:10px;letter-spacing:1.5px;color:var(--muted);display:block;margin-bottom:3px;}
   .now-playing strong{font-size:13px;color:var(--text);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -233,7 +256,63 @@
     </section>
   </main>
 
-  <section class="panel mixer-panel">
+  <section class="panel dj-panel" id="djPanel" hidden>
+    <div class="panel-head">
+      <h2>DJ 2-Deck (Pioneer DDJ-SB2)</h2>
+      <span class="muted" id="djStatus">Set an output device per deck (master speakers / DDJ-SB2 headphones) · click a setlist row to load the armed deck</span>
+    </div>
+    <div class="dj-grid">
+      <div class="deck armed-target live" id="deck0">
+        <div class="deck-head">
+          <span class="deck-title">Deck A</span>
+          <span class="badge" id="deckState0">stopped</span>
+        </div>
+        <div class="deck-track" id="deckTitle0">—</div>
+        <div class="deck-sub" id="deckSub0">Load a setlist track</div>
+        <div class="deck-wave" id="deckWave0" title="Click to seek"><div class="deck-wave-fill" id="deckWaveFill0"></div><div class="deck-wave-label" id="deckWaveLabel0">no track loaded</div></div>
+        <div class="deck-controls">
+          <button class="small primary" id="deckPlay0">Play</button>
+          <button class="small" id="deckCue0">Cue</button>
+          <button class="small" id="deckLoadSelected0">Load Selected</button>
+          <button class="small" id="deckArm0">Arm Load</button>
+        </div>
+        <div class="deck-row"><label>OUTPUT</label><select id="deckOut0" class="deck-out"><option value="">System default</option></select></div>
+        <div class="deck-row"><label>VOLUME</label><input type="range" id="deckVol0" min="0" max="1" step="0.01" value="1"><span class="readout" id="deckVolVal0">100%</span></div>
+        <div class="deck-row"><label>TEMPO</label><input type="range" id="deckRate0" min="0.5" max="2" step="0.01" value="1"><span class="readout" id="deckRateVal0">100%</span><button class="small" id="deckRateReset0">Reset</button></div>
+        <div class="deck-foot">
+          <span class="deck-small" id="deckTime0">0:00 / 0:00</span>
+          <label class="toggle"><input type="checkbox" id="deckLoop0"> Loop track</label>
+        </div>
+      </div>
+      <div class="deck" id="deck1">
+        <div class="deck-head">
+          <span class="deck-title">Deck B</span>
+          <span class="badge" id="deckState1">stopped</span>
+        </div>
+        <div class="deck-track" id="deckTitle1">—</div>
+        <div class="deck-sub" id="deckSub1">Load a setlist track</div>
+        <div class="deck-wave" id="deckWave1" title="Click to seek"><div class="deck-wave-fill" id="deckWaveFill1"></div><div class="deck-wave-label" id="deckWaveLabel1">no track loaded</div></div>
+        <div class="deck-controls">
+          <button class="small primary" id="deckPlay1">Play</button>
+          <button class="small" id="deckCue1">Cue</button>
+          <button class="small" id="deckLoadSelected1">Load Selected</button>
+          <button class="small" id="deckArm1">Arm Load</button>
+        </div>
+        <div class="deck-row"><label>OUTPUT</label><select id="deckOut1" class="deck-out"><option value="">System default</option></select></div>
+        <div class="deck-row"><label>VOLUME</label><input type="range" id="deckVol1" min="0" max="1" step="0.01" value="1"><span class="readout" id="deckVolVal1">100%</span></div>
+        <div class="deck-row"><label>TEMPO</label><input type="range" id="deckRate1" min="0.5" max="2" step="0.01" value="1"><span class="readout" id="deckRateVal1">100%</span><button class="small" id="deckRateReset1">Reset</button></div>
+        <div class="deck-foot">
+          <span class="deck-small" id="deckTime1">0:00 / 0:00</span>
+          <label class="toggle"><input type="checkbox" id="deckLoop1"> Loop track</label>
+        </div>
+      </div>
+    </div>
+    <div class="muted" style="margin-top:10px;line-height:1.6;">
+      Tip: set one deck’s OUTPUT to your speakers and the other to the DDJ-SB2 headphones output (use your browser’s device picker permission when prompted). “Load Selected” loads the highlighted setlist track; clicking a setlist row loads the <span class="hi">armed</span> deck. (Browser audio output selection requires Chrome/Edge and a secure context.)
+    </div>
+  </section>
+
+  <section class="panel mixer-panel" id="mixerPanel">
     <div class="panel-head">
       <h2 id="mixerHeading">5-Track Mixer</h2>
       <span class="muted">RC-505 stems synced on one transport · Space = play/stop</span>
@@ -825,11 +904,16 @@ function renderSetlist(){
     const badge = !c ? '<span class="badge missing">not found</span>' : badgeHtml(c);
     const title = c ? beatTitle(c) : `Beat ${item.beat}`;
     const sub = sourceLabel(c || item);
+    const djBtns = isDjMode()
+      ? `<button class="small icon-btn load-a" data-idx="${idx}" title="Load to Deck A">A</button>
+         <button class="small icon-btn load-b" data-idx="${idx}" title="Load to Deck B">B</button>`
+      : '';
     return `<div class="set-row${idx === setlistIndex ? ' active' : ''}" draggable="true" data-idx="${idx}" data-key="${escapeHtml(key)}">
       <span class="set-idx">${String(idx+1).padStart(2,'0')}</span>
       <div class="beat-meta"><div class="title">${escapeHtml(title)}</div><div class="sub">${sub}</div></div>
       ${badge}
       <div class="row-actions">
+        ${djBtns}
         <button class="small icon-btn move-up" data-idx="${idx}" title="Move up" ${idx === 0 ? 'disabled' : ''}>↑</button>
         <button class="small icon-btn move-down" data-idx="${idx}" title="Move down" ${idx === setlist.length - 1 ? 'disabled' : ''}>↓</button>
         <button class="small icon-btn remove-set" data-idx="${idx}" title="Remove">×</button>
@@ -838,7 +922,303 @@ function renderSetlist(){
   }).join('');
 }
 
-// ---------- Playback ----------
+// ---------- App mode (stem mixer vs DJ 2-deck for DDJ-SB2) ----------
+let appMode = localStorage.getItem('setlist-tool.mode') || 'stem'; // 'stem' | 'dj'
+function isDjMode(){ return appMode === 'dj'; }
+
+function applyMode(){
+  isDjMode(); // noop but keeps intent clear
+  $('djPanel').hidden = !isDjMode();
+  $('mixerPanel').hidden = isDjMode();
+  $('modeStemBtn').classList.toggle('active', !isDjMode());
+  $('modeDjBtn').classList.toggle('active', isDjMode());
+  $('loopSetWrap').style.display = isDjMode() ? 'none' : '';
+  $('progressBar').style.display = isDjMode() ? 'none' : '';
+  $('playSetBtn').textContent = isDjMode() ? 'Play Deck A' : 'Play Set';
+  $('prevSetBtn').title = isDjMode() ? 'Load previous setlist item to armed deck (P)' : 'Previous setlist item (P)';
+  $('nextSetBtn').title = isDjMode() ? 'Load next setlist item to armed deck (N)' : 'Next setlist item (N)';
+  try { localStorage.setItem('setlist-tool.mode', appMode); } catch(e) {}
+  updateNowPlaying();
+  renderSetlist();
+  updateTransportButtons();
+}
+
+function setMode(mode){
+  if(mode !== 'stem' && mode !== 'dj') return;
+  if(appMode === mode) return;
+  // stop active playback when switching modes to avoid double audio
+  if(playing) stopPlayback();
+  stopAllDecks(false);
+  appMode = mode;
+  applyMode();
+  setStatus(isDjMode()
+    ? '<span class="ok">DJ 2-Deck mode.</span> Pick output devices for Deck A/B (e.g. speakers + DDJ-SB2 headphones), then load tracks from the set list.'
+    : '<span class="ok">Stem Mixer mode.</span> RC-505 5-stem playback.');
+}
+
+// ---------- DJ 2-deck player (HTMLAudioElement for per-deck output routing) ----------
+const decks = [makeDeck(0), makeDeck(1)];
+let armedDeck = 0;
+
+function makeDeck(i){
+  const audio = new Audio();
+  audio.preload = 'auto';
+  audio.crossOrigin = 'anonymous';
+  const d = { i, audio, key:null, title:'—', sub:'Load a setlist track', duration:0, rate:1, volume:1, cuePoint:0, loop:false, sinkId:'' };
+  audio.addEventListener('loadedmetadata', () => { d.duration = audio.duration || 0; renderDeck(i); });
+  audio.addEventListener('timeupdate', () => renderDeckProgress(i));
+  audio.addEventListener('ended', () => { d.cuePoint = 0; renderDeck(i); updateTransportButtons(); });
+  audio.addEventListener('play', () => { renderDeck(i); updateTransportButtons(); });
+  audio.addEventListener('pause', () => { renderDeck(i); updateTransportButtons(); });
+  audio.addEventListener('error', () => {
+    const err = audio.error;
+    if(!d.key) return;
+    setStatus(`<span class="warn">Deck ${i===0?'A':'B'} could not play this audio${err ? ` (code ${err.code})` : ''}.</span>`);
+  });
+  return d;
+}
+
+function fmtTime(sec){
+  if(!isFinite(sec) || sec < 0) sec = 0;
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2,'0')}`;
+}
+
+function deckLabel(i){ return i === 0 ? 'A' : 'B'; }
+
+function renderDeck(i){
+  const d = decks[i];
+  $(`deckTitle${i}`).textContent = d.title || '—';
+  $(`deckSub${i}`).textContent = d.sub || '';
+  $(`deckState${i}`).textContent = d.audio.paused ? 'stopped' : 'playing';
+  $(`deckState${i}`).className = 'badge ' + (d.audio.paused ? '' : 'full');
+  $(`deckPlay${i}`).textContent = d.audio.paused ? 'Play' : 'Pause';
+  $(`deckLoop${i}`).checked = !!d.loop;
+  $(`deckWaveLabel${i}`).textContent = d.key ? '' : 'no track loaded';
+  renderDeckProgress(i);
+  $(`deck${i}`).classList.toggle('armed-target', armedDeck === i);
+  $(`deck${i}`).classList.toggle('live', !d.audio.paused);
+}
+
+function renderDeckProgress(i){
+  const d = decks[i];
+  const cur = d.audio.currentTime || 0;
+  const dur = isFinite(d.audio.duration) && d.audio.duration > 0 ? d.audio.duration : (d.duration || 0);
+  const pct = dur > 0 ? Math.max(0, Math.min(100, (cur / dur) * 100)) : 0;
+  $(`deckWaveFill${i}`).style.width = pct + '%';
+  $(`deckTime${i}`).textContent = `${fmtTime(cur)} / ${fmtTime(dur)}`;
+}
+
+function renderDj(){
+  renderDeck(0); renderDeck(1);
+}
+
+function syncDeckOutputLabels(){
+  // no-op placeholder; refreshAudioOutputs handles actual device labels.
+}
+
+function stopAllDecks(resetCue){
+  decks.forEach(d => {
+    try { d.audio.pause(); } catch(e) {}
+    if(resetCue){ try { d.audio.currentTime = 0; } catch(e) {} d.cuePoint = 0; }
+  });
+  renderDj();
+}
+
+function setArmedDeck(i){
+  armedDeck = i;
+  renderDj();
+}
+
+async function mixStemsToBlobUrl(urls){
+  // Mix multiple stems down to one WAV blob URL for 2-deck playback.
+  const ctx = Tone.getContext().rawContext;
+  const buffers = [];
+  for(const url of urls){
+    const resp = await fetch(url);
+    if(!resp.ok) throw new Error(`HTTP ${resp.status} for ${url}`);
+    const arr = await resp.arrayBuffer();
+    buffers.push(await ctx.decodeAudioData(arr.slice(0)));
+  }
+  if(buffers.length === 1){
+    // no mix needed; return original url
+    return { url: urls[0], duration: buffers[0].duration, mixed:false };
+  }
+  const length = Math.max(...buffers.map(b => b.length));
+  const sampleRate = buffers[0].sampleRate;
+  const channels = Math.max(...buffers.map(b => b.numberOfChannels));
+  const out = ctx.createBuffer(channels, length, sampleRate);
+  for(const b of buffers){
+    for(let ch=0; ch<channels; ch++){
+      const o = out.getChannelData(ch);
+      const src = b.getChannelData(Math.min(ch, b.numberOfChannels-1));
+      for(let i=0;i<src.length;i++) o[i] += src[i];
+    }
+  }
+  // normalize lightly to avoid clipping
+  let peak = 0;
+  for(let ch=0; ch<channels; ch++){ const d=out.getChannelData(ch); for(let i=0;i<d.length;i++){ const a=Math.abs(d[i]); if(a>peak) peak=a; } }
+  if(peak > 1){ const g = 1/peak; for(let ch=0; ch<channels; ch++){ const d=out.getChannelData(ch); for(let i=0;i<d.length;i++) d[i]*=g; } }
+  const wav = audioBufferToWav(out);
+  const blob = new Blob([wav], { type:'audio/wav' });
+  return { url: URL.createObjectURL(blob), duration: out.duration, mixed:true };
+}
+
+function audioBufferToWav(buffer){
+  const numCh = buffer.numberOfChannels;
+  const sampleRate = buffer.sampleRate;
+  const format = 1; // PCM
+  const bitDepth = 16;
+  const samples = buffer.length * numCh;
+  const blockAlign = numCh * bitDepth / 8;
+  const dataSize = samples * bitDepth / 8;
+  const ab = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(ab);
+  let pos = 0;
+  const writeStr = s => { for(let i=0;i<s.length;i++) view.setUint8(pos++, s.charCodeAt(i)); };
+  const writeU32 = v => { view.setUint32(pos, v, true); pos += 4; };
+  const writeU16 = v => { view.setUint16(pos, v, true); pos += 2; };
+  writeStr('RIFF'); writeU32(36 + dataSize); writeStr('WAVE');
+  writeStr('fmt '); writeU32(16); writeU16(format); writeU16(numCh); writeU32(sampleRate); writeU32(sampleRate * blockAlign); writeU16(blockAlign); writeU16(bitDepth);
+  writeStr('data'); writeU32(dataSize);
+  // interleave
+  const chans = [];
+  for(let ch=0; ch<numCh; ch++) chans.push(buffer.getChannelData(ch));
+  for(let i=0;i<buffer.length;i++){
+    for(let ch=0; ch<numCh; ch++){
+      let s = chans[ch][i];
+      s = Math.max(-1, Math.min(1, s));
+      view.setInt16(pos, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+      pos += 2;
+    }
+  }
+  return ab;
+}
+
+async function loadDeck(i, key, { autoplay=false } = {}){
+  const c = catalogByKey.get(key);
+  if(!c){ setStatus('<span class="warn">That beat could not be found.</span>'); return; }
+  const d = decks[i];
+  const urls = (c.stems || []).filter(Boolean);
+  if(!urls.length){ setStatus('<span class="warn">No audio file found for this entry.</span>'); return; }
+  const wasPlaying = !d.audio.paused;
+  d.key = key;
+  d.title = beatTitle(c);
+  d.sub = sourceLabel(c);
+  d.cuePoint = 0;
+  d.audio.pause();
+
+  try {
+    let srcUrl = urls[0];
+    let mixed = false;
+    if(urls.length > 1){
+      setStatus(`Mixing <span class="hi">${escapeHtml(beatTitle(c))}</span> for Deck ${deckLabel(i)}…`);
+      const mixedRes = await mixStemsToBlobUrl(urls);
+      // revoke previous blob url if we created one
+      if(d.blobUrl){ try { URL.revokeObjectURL(d.blobUrl); } catch(e) {} d.blobUrl = null; }
+      srcUrl = mixedRes.url;
+      mixed = mixedRes.mixed;
+      if(mixed) d.blobUrl = srcUrl;
+    } else {
+      if(d.blobUrl){ try { URL.revokeObjectURL(d.blobUrl); } catch(e) {} d.blobUrl = null; }
+    }
+    d.audio.src = srcUrl;
+    d.audio.load();
+    d.audio.loop = !!d.loop;
+    d.audio.playbackRate = d.rate;
+    d.audio.volume = d.volume;
+    if(d.sinkId && typeof d.audio.setSinkId === 'function'){
+      try { await d.audio.setSinkId(d.sinkId); } catch(e) { console.warn('setSinkId failed', e); }
+    }
+    renderDeck(i);
+    setStatus(`Loaded <span class="hi">${escapeHtml(d.title)}</span> on <span class="hi">Deck ${deckLabel(i)}</span>${mixed ? ' <span class="muted">(stems mixed)</span>' : ''}.`);
+    if(autoplay || wasPlaying){
+      try { await d.audio.play(); } catch(e) { console.warn('Deck play failed', e); }
+    }
+  } catch(err){
+    console.error('Deck load error', err);
+    setStatus(`<span class="warn">Could not load ${escapeHtml(beatTitle(c))} on Deck ${deckLabel(i)}: ${escapeHtml(err.message || String(err))}</span>`);
+  }
+  updateTransportButtons();
+  updateNowPlaying();
+}
+
+function selectedSetlistIndex(){
+  if(setlistIndex >= 0 && setlistIndex < setlist.length) return setlistIndex;
+  return setlist.length ? 0 : -1;
+}
+
+async function loadSelectedToDeck(i){
+  const idx = selectedSetlistIndex();
+  if(idx < 0){ setStatus('<span class="warn">Add tracks to the set list first.</span>'); return; }
+  setlistIndex = idx;
+  renderSetlist();
+  await loadDeck(i, beatKey(setlist[idx].date, setlist[idx].beat), { autoplay:false });
+}
+
+async function toggleDeckPlay(i){
+  const d = decks[i];
+  if(!d.key){ await loadSelectedToDeck(i); if(!decks[i].key) return; }
+  if(d.audio.paused){
+    try { await d.audio.play(); } catch(e) { setStatus(`<span class="warn">Deck ${deckLabel(i)} play failed: ${escapeHtml(e.message || String(e))}</span>`); }
+  } else {
+    d.cuePoint = d.audio.currentTime || 0;
+    d.audio.pause();
+  }
+  renderDeck(i); updateTransportButtons(); updateNowPlaying();
+}
+
+function cueDeck(i){
+  const d = decks[i];
+  d.audio.pause();
+  try { d.audio.currentTime = d.cuePoint || 0; } catch(e) {}
+  renderDeck(i); updateTransportButtons(); updateNowPlaying();
+}
+
+async function applyDeckOutput(i, sinkId){
+  const d = decks[i];
+  d.sinkId = sinkId || '';
+  if(typeof d.audio.setSinkId !== 'function'){
+    setStatus('<span class="warn">Per-deck audio output selection is not supported in this browser. Use Chrome/Edge on desktop.</span>');
+    return;
+  }
+  try {
+    await d.audio.setSinkId(d.sinkId || '');
+  } catch(err){
+    console.warn('setSinkId error', err);
+    setStatus(`<span class="warn">Could not set Deck ${deckLabel(i)} output: ${escapeHtml(err.message || String(err))}. You may need to allow audio device permission.</span>`);
+  }
+}
+
+async function refreshAudioOutputs(){
+  if(!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+  let devices = [];
+  try { devices = await navigator.mediaDevices.enumerateDevices(); } catch(e) { return; }
+  const outputs = devices.filter(d => d.kind === 'audiooutput');
+  const selects = [ $('deckOut0'), $('deckOut1') ];
+  selects.forEach((sel, i) => {
+    const current = decks[i].sinkId || '';
+    sel.innerHTML = '<option value="">System default</option>' + outputs.map((o, idx) => {
+      const label = o.label || `Output ${idx+1} (allow device access to see name)`;
+      return `<option value="${escapeHtml(o.deviceId)}">${escapeHtml(label)}</option>`;
+    }).join('');
+    if([...sel.options].some(o => o.value === current)) sel.value = current;
+  });
+}
+
+async function ensureOutputPermission(){
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach(t => t.stop());
+    await refreshAudioOutputs();
+  } catch(e) {
+    // ignore; labels may remain generic
+  }
+}
+
+// ---------- Playback (stem mode) ----------
 function clearAutoAdvance(){
   if(autoAdvanceId !== null){
     try { Tone.Transport.clear(autoAdvanceId); } catch(e) {}
@@ -848,7 +1228,7 @@ function clearAutoAdvance(){
 
 function scheduleAutoAdvance(){
   clearAutoAdvance();
-  if(!playMode || !playing || setlist.length === 0) return;
+  if(isDjMode() || !playMode || !playing || setlist.length === 0) return;
   const dur = effectiveDuration() / currentPlaybackRate;
   if(!dur) return;
   const now = Tone.Transport.seconds;
@@ -860,6 +1240,17 @@ function scheduleAutoAdvance(){
 }
 
 function updateTransportButtons(){
+  if(isDjMode()){
+    const anyPlaying = decks.some(d => !d.audio.paused);
+    const hasAny = decks.some(d => !!d.key) || setlist.length > 0;
+    $('stopBtn').disabled = !anyPlaying;
+    $('playSetBtn').disabled = setlist.length === 0 && !decks[0].key;
+    $('prevSetBtn').disabled = setlist.length === 0;
+    $('nextSetBtn').disabled = setlist.length === 0;
+    $('playSetBtn').textContent = (!decks[0].audio.paused) ? 'Pause Deck A' : (decks[0].key ? 'Play Deck A' : 'Play Deck A');
+    if(!hasAny) $('playSetBtn').disabled = true;
+    return;
+  }
   const hasAudio = tracks.slice(0, activeSlots).some(t => t.loaded);
   $('stopBtn').disabled = !playing || !hasAudio;
   $('playSetBtn').disabled = setlist.length === 0;
@@ -868,6 +1259,15 @@ function updateTransportButtons(){
 }
 
 function updateNowPlaying(){
+  if(isDjMode()){
+    const parts = decks.map(d => {
+      const name = d.key ? d.title : '—';
+      return `Deck ${deckLabel(d.i)}: ${name}${(!d.audio.paused) ? ' ▶' : ''}`;
+    });
+    $('nowPlaying').textContent = parts.join('  |  ');
+    updateTransportButtons();
+    return;
+  }
   const count = tracks.slice(0, activeSlots).filter(t => t.loaded).length;
   const entry = setlistIndex >= 0 ? setlist[setlistIndex] : null;
   if(!loadedKey){
@@ -1156,7 +1556,21 @@ function stopPlayback(){
   setStatus('Stopped.');
 }
 
+async function djLoadAdjacent(delta){
+  if(setlist.length === 0) return;
+  let idx = selectedSetlistIndex();
+  if(idx < 0) idx = 0;
+  idx = (idx + delta + setlist.length) % setlist.length;
+  setlistIndex = idx;
+  renderSetlist();
+  await loadDeck(armedDeck, beatKey(setlist[idx].date, setlist[idx].beat), { autoplay:false });
+}
+
 function auditionBeat(c){
+  if(isDjMode()){
+    loadDeck(armedDeck, beatKey(c.date, c.beat), { autoplay:true });
+    return;
+  }
   loadBeatByKey(beatKey(c.date, c.beat), { index:-1, autoPlay:true, mode:false });
 }
 
@@ -1249,9 +1663,19 @@ $('setlistList').addEventListener('click', e => {
   if(down){ moveSetlistItem(+down.dataset.idx, +down.dataset.idx + 1); return; }
   const rem = e.target.closest('.remove-set');
   if(rem){ removeFromSetlist(+rem.dataset.idx); return; }
+  const loadA = e.target.closest('.load-a');
+  if(loadA){ const idx=+loadA.dataset.idx; setlistIndex=idx; renderSetlist(); loadDeck(0, beatKey(setlist[idx].date, setlist[idx].beat), {autoplay:false}); return; }
+  const loadB = e.target.closest('.load-b');
+  if(loadB){ const idx=+loadB.dataset.idx; setlistIndex=idx; renderSetlist(); loadDeck(1, beatKey(setlist[idx].date, setlist[idx].beat), {autoplay:false}); return; }
   const row = e.target.closest('.set-row');
   if(row){
     const idx = +row.dataset.idx;
+    if(isDjMode()){
+      setlistIndex = idx;
+      renderSetlist();
+      loadDeck(armedDeck, beatKey(setlist[idx].date, setlist[idx].beat), { autoplay:false });
+      return;
+    }
     loadBeatByKey(beatKey(setlist[idx].date, setlist[idx].beat), { index:idx, autoPlay:true, mode:false });
   }
 });
@@ -1283,10 +1707,10 @@ $('setlistList').addEventListener('drop', e => {
   dragFrom = null;
 });
 
-$('playSetBtn').addEventListener('click', playSet);
-$('stopBtn').addEventListener('click', stopPlayback);
-$('prevSetBtn').addEventListener('click', () => advanceSetlist(-1, false));
-$('nextSetBtn').addEventListener('click', () => advanceSetlist(1, false));
+$('playSetBtn').addEventListener('click', async () => { if(isDjMode()) await toggleDeckPlay(0); else await playSet(); });
+$('stopBtn').addEventListener('click', () => { if(isDjMode()) { stopAllDecks(false); updateNowPlaying(); setStatus('Stopped decks.'); } else stopPlayback(); });
+$('prevSetBtn').addEventListener('click', async () => { if(isDjMode()) await djLoadAdjacent(-1); else await advanceSetlist(-1, false); });
+$('nextSetBtn').addEventListener('click', async () => { if(isDjMode()) await djLoadAdjacent(1); else await advanceSetlist(1, false); });
 $('prevBeatBtn').addEventListener('click', () => navigateBrowser(-1));
 $('nextBeatBtn').addEventListener('click', () => navigateBrowser(1));
 $('randomBeatBtn').addEventListener('click', randomBrowserBeat);
@@ -1383,19 +1807,29 @@ document.addEventListener('keydown', e => {
   if(e.key === ' ' && tag === 'BUTTON') return; // let focused button handle Space
   if(e.key === ' '){
     e.preventDefault();
-    if(playing) stopPlayback();
-    else if(setlist.length) playSet();
-    else if(loadedKey) startPlayback();
+    if(isDjMode()){
+      if(!decks[0].audio.paused) toggleDeckPlay(0);
+      else if(!decks[1].audio.paused) toggleDeckPlay(1);
+      else toggleDeckPlay(0);
+    } else {
+      if(playing) stopPlayback();
+      else if(setlist.length) playSet();
+      else if(loadedKey) startPlayback();
+    }
   } else if(e.key === 'ArrowUp'){
     e.preventDefault(); navigateBrowser(-1);
   } else if(e.key === 'ArrowDown'){
     e.preventDefault(); navigateBrowser(1);
   } else if(e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey){
     e.preventDefault(); randomBrowserBeat();
-  } else if(e.key.toLowerCase() === 'n' && playMode){
-    e.preventDefault(); advanceSetlist(1, false);
-  } else if(e.key.toLowerCase() === 'p' && playMode){
-    e.preventDefault(); advanceSetlist(-1, false);
+  } else if(e.key.toLowerCase() === 'n'){
+    e.preventDefault();
+    if(isDjMode()) djLoadAdjacent(1);
+    else if(playMode) advanceSetlist(1, false);
+  } else if(e.key.toLowerCase() === 'p'){
+    e.preventDefault();
+    if(isDjMode()) djLoadAdjacent(-1);
+    else if(playMode) advanceSetlist(-1, false);
   }
 });
 
@@ -1479,12 +1913,55 @@ $('connectMidiBtn').addEventListener('click', async () => {
   }
 });
 
+function bindDjControls(){
+  [0,1].forEach(i => {
+    $('deckPlay'+i).addEventListener('click', () => toggleDeckPlay(i));
+    $('deckCue'+i).addEventListener('click', () => cueDeck(i));
+    $('deckLoadSelected'+i).addEventListener('click', () => loadSelectedToDeck(i));
+    $('deckArm'+i).addEventListener('click', () => setArmedDeck(i));
+    $('deckVol'+i).addEventListener('input', e => {
+      decks[i].volume = parseFloat(e.target.value);
+      decks[i].audio.volume = decks[i].volume;
+      $('deckVolVal'+i).textContent = `${Math.round(decks[i].volume*100)}%`;
+    });
+    $('deckRate'+i).addEventListener('input', e => {
+      decks[i].rate = parseFloat(e.target.value);
+      decks[i].audio.playbackRate = decks[i].rate;
+      $('deckRateVal'+i).textContent = `${Math.round(decks[i].rate*100)}%`;
+    });
+    $('deckRateReset'+i).addEventListener('click', () => {
+      decks[i].rate = 1; decks[i].audio.playbackRate = 1;
+      $('deckRate'+i).value = '1'; $('deckRateVal'+i).textContent = '100%';
+    });
+    $('deckLoop'+i).addEventListener('change', e => { decks[i].loop = e.target.checked; decks[i].audio.loop = decks[i].loop; });
+    $('deckWave'+i).addEventListener('click', e => {
+      const d = decks[i]; const dur = d.audio.duration || d.duration || 0; if(!dur) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      d.audio.currentTime = pct * dur;
+      renderDeckProgress(i);
+    });
+    $('deckOut'+i).addEventListener('focus', ensureOutputPermission, { once:true });
+    $('deckOut'+i).addEventListener('change', async e => { await ensureOutputPermission(); await applyDeckOutput(i, e.target.value); });
+  });
+  if(navigator.mediaDevices && navigator.mediaDevices.addEventListener){
+    navigator.mediaDevices.addEventListener('devicechange', refreshAudioOutputs);
+  }
+  refreshAudioOutputs();
+}
+
+$('modeStemBtn').addEventListener('click', () => setMode('stem'));
+$('modeDjBtn').addEventListener('click', () => setMode('dj'));
+
 (async () => {
+  bindDjControls();
   await loadImportedBeats();
   restoreSetlist();
   renderSetlist();
   updateTransportButtons();
   drawWaveform();
+  renderDj();
+  applyMode();
   await loadCatalog();
 })();
 </script>
