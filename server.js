@@ -17,6 +17,11 @@ const NUM_TRACKS = 5;
 const STEM_PATTERN = /^(\d{1,3})[-_](\d+)$/;
 const STEM_FILE_PATTERN = /^(\d{1,3})[-_](\d+)\.wav$/i;
 const AUDIO_EXTS = new Set(['.wav','.mp3','.ogg','.m4a','.aac','.flac','.webm','.aif','.aiff']);
+// Top-level single-track folders (repo-friendly). RC-505 is kept for 5-stem dumps.
+const PLAIN_AUDIO_FOLDERS = [
+  { dir: path.join(ROOT, 'beats'), label: 'beats' },
+  { dir: path.join(ROOT, 'singles'), label: 'singles' },
+];
 
 const MIME = {
   '.html':'text/html; charset=utf-8',
@@ -84,23 +89,23 @@ function isAudioFile(name){
   return AUDIO_EXTS.has(path.extname(name).toLowerCase());
 }
 
-function scanAudioFolder(dateDir, folderName){
+function scanAudioFolder(dirPath, label, urlPrefix){
   const beats = [];
   let files;
-  try { files = fs.readdirSync(dateDir, { withFileTypes:true }); } catch(e){ return beats; }
+  try { files = fs.readdirSync(dirPath, { withFileTypes:true }); } catch(e){ return beats; }
   const audioFiles = files
     .filter(e => e.isFile() && isAudioFile(e.name))
     .map(e => e.name)
     .sort((a,b) => a.localeCompare(b, undefined, { numeric:true, sensitivity:'base' }));
   for(const name of audioFiles){
     const title = name.replace(/\.[^.]+$/, '');
-    const rel = path.join(folderName, name);
+    const rel = (urlPrefix ? (urlPrefix + '/' + name) : name);
     beats.push({
-      date: folderName,
+      date: label,
       beat: title,
       title,
       slotCount: 1,
-      stems: ['/audio/' + rel.split(path.sep).map(encodeURIComponent).join('/'), null, null, null, null],
+      stems: ['/audio/' + rel.split('/').map(encodeURIComponent).join('/'), null, null, null, null],
       names: [name],
     });
   }
@@ -109,41 +114,50 @@ function scanAudioFolder(dateDir, folderName){
 
 function scanCatalog(){
   const beats = [];
-  if(!fs.existsSync(RC505_DIR)) return { root:'RC-505', dates:[], beats:[] };
-  for(const entry of fs.readdirSync(RC505_DIR, { withFileTypes:true })){
-    if(!entry.isDirectory()) continue;
-    const dateDir = path.join(RC505_DIR, entry.name);
-    let inner;
-    try { inner = fs.readdirSync(dateDir, { withFileTypes:true }); } catch(e){ continue; }
 
-    const wave = inner.find(e => e.isDirectory() && e.name.toLowerCase() === 'wave');
-    const hasDirectStems = inner.some(e =>
-      (e.isDirectory() && STEM_PATTERN.test(e.name)) ||
-      (e.isFile() && STEM_FILE_PATTERN.test(e.name)));
-    const target = wave ? path.join(dateDir, wave.name) : (hasDirectStems ? dateDir : null);
-    if(target){
-      try {
-        const found = scanStems(target, path.relative(RC505_DIR, target));
-        for(const [beatNum, b] of found.entries()){
-          beats.push({ date:entry.name, beat:beatNum, stems:b.stems, names:b.names });
-        }
-      } catch(e){ console.warn(`Skipping ${entry.name}: ${e.message}`); }
-      continue;
-    }
-
-    // Plain audio folder (e.g. "imported beats", "singles") — each file is a single-track beat.
-    try { beats.push(...scanAudioFolder(dateDir, entry.name)); }
-    catch(e){ console.warn(`Skipping ${entry.name}: ${e.message}`); }
+  // Top-level single-track folders (preferred).
+  for(const f of PLAIN_AUDIO_FOLDERS){
+    if(!fs.existsSync(f.dir) || !fs.statSync(f.dir).isDirectory()) continue;
+    try { beats.push(...scanAudioFolder(f.dir, f.label, f.label)); }
+    catch(e){ console.warn(`Skipping ${f.label}: ${e.message}`); }
   }
+
+  // RC-505 stem dumps (5-track) live under RC-505/.
+  if(fs.existsSync(RC505_DIR)){
+    for(const entry of fs.readdirSync(RC505_DIR, { withFileTypes:true })){
+      if(!entry.isDirectory()) continue;
+      const dateDir = path.join(RC505_DIR, entry.name);
+      let inner;
+      try { inner = fs.readdirSync(dateDir, { withFileTypes:true }); } catch(e){ continue; }
+
+      const wave = inner.find(e => e.isDirectory() && e.name.toLowerCase() === 'wave');
+      const hasDirectStems = inner.some(e =>
+        (e.isDirectory() && STEM_PATTERN.test(e.name)) ||
+        (e.isFile() && STEM_FILE_PATTERN.test(e.name)));
+      const target = wave ? path.join(dateDir, wave.name) : (hasDirectStems ? dateDir : null);
+      if(target){
+        try {
+          const found = scanStems(target, path.relative(RC505_DIR, target));
+          for(const [beatNum, b] of found.entries()){
+            beats.push({ date:entry.name, beat:beatNum, stems:b.stems, names:b.names });
+          }
+        } catch(e){ console.warn(`Skipping ${entry.name}: ${e.message}`); }
+      }
+    }
+  }
+
   beats.sort((a,b) =>
     a.date.localeCompare(b.date, undefined, { numeric:true, sensitivity:'base' }) ||
     a.beat.localeCompare(b.beat, undefined, { numeric:true, sensitivity:'base' }));
   const dates = [];
   for(const b of beats){ if(!dates.includes(b.date)) dates.push(b.date); }
   // Keep known/empty repo folders visible so users can discover where to drop files.
-  for(const name of ['faves combined', 'imported beats', 'singles']){
-    const dir = path.join(RC505_DIR, name);
-    if(fs.existsSync(dir) && fs.statSync(dir).isDirectory() && !dates.includes(name)) dates.push(name);
+  for(const name of ['faves combined', 'beats', 'singles']){
+    const top = path.join(ROOT, name);
+    const rc = path.join(RC505_DIR, name);
+    if((fs.existsSync(top) && fs.statSync(top).isDirectory()) || (fs.existsSync(rc) && fs.statSync(rc).isDirectory())){
+      if(!dates.includes(name)) dates.push(name);
+    }
   }
   return { root:'RC-505', dates, beats };
 }
@@ -194,8 +208,16 @@ const server = http.createServer((req, res) => {
   }
 
   if(pathname.startsWith('/audio/')){
-    // Resolve relative to RC-505 and make sure the request stays inside it.
-    const rel = pathname.slice('/audio/'.length);
+    const rel = pathname.slice('/audio/'.length).replace(/^\/+/, '');
+    // Top-level single-track folders: /audio/beats/<file> or /audio/singles/<file>
+    if(rel.startsWith('beats/') || rel.startsWith('singles/')){
+      const filePath = path.resolve(ROOT, rel);
+      const base = path.resolve(ROOT, rel.split('/')[0]);
+      if(!isInside(base, filePath)){ res.writeHead(403); res.end('Forbidden'); return; }
+      serveFile(req, res, filePath);
+      return;
+    }
+    // RC-505 stems (default): /audio/<path-inside-RC-505>
     const filePath = path.resolve(RC505_DIR, rel);
     if(!isInside(RC505_DIR, filePath)){ res.writeHead(403); res.end('Forbidden'); return; }
     serveFile(req, res, filePath);

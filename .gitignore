@@ -1,6 +1,4 @@
-# Only publish selected RC-505 folders — the rest of the local RC-505 collection
-# (large dumps/backups) stays out of this repo and out of GitHub Pages.
+# Only publish the selected audio folders — the rest of the local RC-505
+# collection (large dumps/backups) stays out of this repo and GitHub Pages.
 RC-505/*
 !RC-505/faves combined/
-!RC-505/imported beats/
-!RC-505/singles/
