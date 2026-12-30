@@ -202,11 +202,16 @@
 
   <section class="transport-bar">
     <div class="transport-group">
+      <div class="mode-row" id="modeRow">
+        <span class="muted">MODE</span>
+        <button class="small mode-pill active" id="modeStemBtn" data-mode="stem">Stem Mixer</button>
+        <button class="small mode-pill" id="modeDjBtn" data-mode="dj">DJ 2-Deck</button>
+      </div>
       <button class="primary" id="playSetBtn" disabled>Play Set</button>
       <button class="danger" id="stopBtn" disabled>Stop</button>
       <button id="prevSetBtn" disabled title="Previous setlist item (P)">← Prev</button>
       <button id="nextSetBtn" disabled title="Next setlist item (N)">Next →</button>
-      <label class="toggle"><input type="checkbox" id="loopSetChk"> Loop set</label>
+      <label class="toggle" id="loopSetWrap"><input type="checkbox" id="loopSetChk"> Loop set</label>
     </div>
     <div class="now-playing">
       <span class="label">NOW LOADED</span>
