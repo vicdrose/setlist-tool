@@ -114,7 +114,8 @@
 
   [hidden]{display:none !important;}
   .columns{display:flex;flex-direction:column;gap:14px;margin-bottom:14px;}
-  .browser{display:flex;flex-direction:column;min-height:380px;max-height:540px;}
+  .browser{display:flex;flex-direction:column;}
+  #browserBody{display:flex;flex-direction:column;min-height:320px;max-height:500px;}
   .browser-controls{display:flex;flex-direction:column;gap:8px;margin-bottom:10px;}
   .browser-controls select,.browser-controls input[type=search]{width:100%;}
   .folder-tabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center;}
@@ -125,12 +126,23 @@
   .nav-row button{flex:1;}
 
   .setlist-panel{margin-bottom:14px;}
-  .setlist-head{display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;}
-  .setlist-head h2{margin:0;}
-  .setlist-head .head-actions{margin-left:auto;}
-  .arrow{display:inline-block;font-size:12px;color:var(--accent);transition:transform .15s ease;width:14px;text-align:center;}
-  .setlist-panel.open .arrow{transform:rotate(90deg);}
-  .setlist-body{margin-top:12px;}
+  .setlist-head,.panel-head.collapsible-head{display:flex;align-items:center;gap:10px;}
+  .setlist-head{cursor:pointer;user-select:none;}
+  .setlist-head h2,.collapse-toggle h2{margin:0;}
+  .collapse-toggle{display:inline-flex;align-items:center;gap:10px;background:transparent;border:0;padding:0;color:inherit;cursor:pointer;user-select:none;text-transform:none;letter-spacing:normal;}
+  .collapse-toggle:hover:not(:disabled){background:transparent;border:0;color:inherit;}
+  .collapse-toggle .arrow,.setlist-head .arrow{display:inline-block;font-size:12px;color:var(--accent);transition:transform .15s ease;width:14px;text-align:center;}
+  .panel.open .arrow,.setlist-panel.open .arrow{transform:rotate(90deg);}
+  .setlist-head .head-actions,.panel-head .head-actions{margin-left:auto;}
+  .setlist-body,.panel-body{margin-top:12px;}
+  .setlist-name{width:220px;max-width:38vw;background:var(--panel2);border:1px solid var(--line-hi);color:var(--text);padding:5px 9px;font-size:12px;border-radius:4px;outline:none;}
+  .setlist-name:focus{border-color:var(--accent-dim);}
+  .master-global{gap:6px;}
+  .master-global .muted{margin-right:2px;}
+  button.master-mute.on,.mute-solo button.muteBtn.on{background:rgba(201,88,79,0.2);border-color:var(--red);color:#e79a93;}
+  button.master-solo.solo-on,.mute-solo button.soloBtn.solo-on{background:var(--accent);border-color:var(--accent-bright);color:#17130b;}
+  .master-mute-solo{margin-left:auto;display:flex;gap:4px;}
+  .master-mute-solo button{min-width:64px;font-size:10px;padding:4px 6px;}
 
   .beat-list,.setlist-list{flex:1;overflow-y:auto;border-top:1px solid var(--line);padding-top:6px;}
   .setlist-list{max-height:340px;}
@@ -237,6 +249,11 @@
       <div class="progress" id="progressBar" title="Click to seek"><div class="progress-fill" id="progressFill"></div></div>
     </div>
     <div class="transport-group right">
+      <div class="transport-group master-global" title="Master bus — affects all players/decks without changing their individual mute/solo states">
+        <span class="muted">MASTER</span>
+        <button class="small master-mute" data-master="mute">MUTE</button>
+        <button class="small master-solo" data-master="solo">SOLO</button>
+      </div>
       <span class="muted">SPEED</span>
       <input type="range" id="tempoSlider" min="50" max="200" value="100" style="width:120px;">
       <span class="readout" id="tempoVal">100%</span>
@@ -248,11 +265,12 @@
     <div class="setlist-head" id="setlistToggle" role="button" tabindex="0" aria-expanded="false" aria-controls="setlistBody">
       <span class="arrow" aria-hidden="true">▶</span>
       <h2>Set List</h2>
+      <input type="text" class="setlist-name" id="setlistName" placeholder="Set list name…" title="Name this set list (used for export filename)">
       <div class="head-actions">
         <button class="small primary" id="importBeatBtn" title="Import an audio file as a one-track beat">+ Import Beat</button>
         <select id="savedSetSelect" class="small" title="Load a saved set list from the set lists/ folder" disabled style="max-width:180px;"><option value="">Saved Sets…</option></select>
         <button class="small" id="importSetBtn" title="Import a saved set list JSON">Import Set</button>
-        <button class="small" id="exportSetBtn" disabled>Export</button>
+        <button class="small" id="exportSetBtn" disabled title="Export JSON (drop into set lists/ and push to save in repo)">Export</button>
         <button class="small danger" id="clearSetBtn" disabled>Clear</button>
       </div>
     </div>
@@ -262,35 +280,17 @@
     </div>
   </section>
 
-  <main class="columns">
-    <section class="panel browser">
-      <div class="panel-head">
-        <h2>Beat Browser</h2>
-      </div>
-      <div class="browser-controls">
-        <div class="folder-tabs" id="folderTabs">
-          <span class="muted">FOLDER</span>
-          <button type="button" class="small folder-tab active" data-folder="faves combined">faves combined</button>
-          <button type="button" class="small folder-tab" data-folder="beats">beats</button>
-          <button type="button" class="small folder-tab" data-folder="singles">singles</button>
-        </div>
-        <select id="dateSelect" disabled style="display:none"><option value="faves combined">faves combined</option></select>
-        <input type="search" id="beatFilter" placeholder="Filter beats…" disabled>
-        <div class="nav-row">
-          <button class="small" id="prevBeatBtn" disabled title="Previous beat (↑)">↑ Prev Beat</button>
-          <button class="small" id="nextBeatBtn" disabled title="Next beat (↓)">↓ Next Beat</button>
-          <button class="small" id="randomBeatBtn" disabled title="Random beat (R)">Random</button>
-        </div>
-      </div>
-      <div class="beat-list" id="beatList"></div>
-    </section>
-  </main>
+
 
   <section class="panel dj-panel" id="djPanel" hidden>
-    <div class="panel-head">
-      <h2>DJ 2-Deck (Pioneer DDJ-SB2)</h2>
+    <div class="panel-head collapsible-head">
+      <button type="button" class="collapse-toggle" id="djToggle" aria-expanded="true" aria-controls="djBody">
+        <span class="arrow" aria-hidden="true">▶</span>
+        <h2>DJ 2-Deck (Pioneer DDJ-SB2)</h2>
+      </button>
       <span class="muted" id="djStatus">Set an output device per deck (master speakers / DDJ-SB2 headphones) · click a setlist row to load the armed deck</span>
     </div>
+    <div class="panel-body" id="djBody">
     <div class="dj-grid">
       <div class="deck armed-target live" id="deck0">
         <div class="deck-head">
@@ -342,13 +342,18 @@
     <div class="muted" style="margin-top:10px;line-height:1.6;">
       Tip: set one deck’s OUTPUT to your speakers and the other to the DDJ-SB2 headphones output (use your browser’s device picker permission when prompted). “Load Selected” loads the highlighted setlist track; clicking a setlist row loads the <span class="hi">armed</span> deck. 5-track RC-505 beats show per-track mute/solo/volume on the deck. (Browser audio output selection requires Chrome/Edge and a secure context.)
     </div>
+    </div>
   </section>
 
   <section class="panel mixer-panel" id="mixerPanel">
-    <div class="panel-head">
-      <h2 id="mixerHeading">5-Track Mixer</h2>
+    <div class="panel-head collapsible-head">
+      <button type="button" class="collapse-toggle" id="mixerToggle" aria-expanded="true" aria-controls="mixerBody">
+        <span class="arrow" aria-hidden="true">▶</span>
+        <h2 id="mixerHeading">5-Track Mixer</h2>
+      </button>
       <span class="muted">RC-505 stems synced on one transport · Space = play/stop</span>
     </div>
+    <div class="panel-body" id="mixerBody">
     <div class="master-row">
       <div class="master-block">
         <h3>Master</h3>
@@ -356,6 +361,10 @@
           <label>VOL</label>
           <input type="range" id="masterVol" min="-40" max="6" value="0">
           <span class="readout" id="masterVolVal">0 dB</span>
+          <div class="mute-solo master-mute-solo" title="Master bus MUTE/SOLO — affects all decks and stems without changing their individual states">
+            <button class="muteBtn master-mute" data-master="mute">MUTE</button>
+            <button class="soloBtn master-solo" data-master="solo">SOLO</button>
+          </div>
         </div>
         <div class="fx-row" id="masterFx"></div>
       </div>
@@ -382,6 +391,35 @@
       </div>
     </div>
     <div class="tracks" id="tracks"></div>
+    </div>
+  </section>
+
+    <section class="panel browser" id="browserPanel">
+    <div class="panel-head collapsible-head">
+      <button type="button" class="collapse-toggle" id="browserToggle" aria-expanded="true" aria-controls="browserBody">
+        <span class="arrow" aria-hidden="true">▶</span>
+        <h2>Beat Browser</h2>
+      </button>
+      <span class="muted" id="beatBrowserCount"></span>
+    </div>
+    <div class="panel-body" id="browserBody">
+      <div class="browser-controls">
+        <div class="folder-tabs" id="folderTabs">
+          <span class="muted">FOLDER</span>
+          <button type="button" class="small folder-tab active" data-folder="faves combined">faves combined</button>
+          <button type="button" class="small folder-tab" data-folder="beats">beats</button>
+          <button type="button" class="small folder-tab" data-folder="singles">singles</button>
+        </div>
+        <select id="dateSelect" disabled style="display:none"><option value="faves combined">faves combined</option></select>
+        <input type="search" id="beatFilter" placeholder="Filter beats…" disabled>
+        <div class="nav-row">
+          <button class="small" id="prevBeatBtn" disabled title="Previous beat (↑)">↑ Prev Beat</button>
+          <button class="small" id="nextBeatBtn" disabled title="Next beat (↓)">↓ Next Beat</button>
+          <button class="small" id="randomBeatBtn" disabled title="Random beat (R)">Random</button>
+        </div>
+      </div>
+      <div class="beat-list" id="beatList"></div>
+    </div>
   </section>
 
   <div class="status" id="statusLine">
@@ -500,6 +538,25 @@ masterFx.delay.connect(masterFx.reverb);
 masterFx.reverb.connect(masterVolNode);
 const masterInput = masterFx.filter;
 
+// Master bus = parent of all players (5-track mixer + both DJ decks).
+// MUTE/SOLO act on the bus only; they do not mutate any child mute/solo state.
+let masterMuted = false;
+let masterSolo = false;
+function applyMasterMuteSolo(){
+  document.querySelectorAll('[data-master="mute"]').forEach(b => b.classList.toggle('on', masterMuted));
+  document.querySelectorAll('[data-master="solo"]').forEach(b => b.classList.toggle('solo-on', masterSolo));
+  try { masterVolNode.mute = masterMuted; } catch(e){}
+  updateAudibility();
+  try { decks.forEach(d => applyDeckStemVolumes(d)); } catch(e){}
+}
+document.addEventListener('click', e => {
+  const btn = e.target.closest('[data-master]');
+  if(!btn) return;
+  if(btn.dataset.master === 'mute') masterMuted = !masterMuted;
+  if(btn.dataset.master === 'solo') masterSolo = !masterSolo;
+  applyMasterMuteSolo();
+});
+
 const tracks = [];
 let currentPlaybackRate = 1.0;
 let playing = false;
@@ -575,7 +632,8 @@ for(let i=0;i<NUM_TRACKS;i++){
 });
 
 function updateAudibility(){
-  const anySolo = tracks.some(t => t.soloed);
+  // Master SOLO means "pass the full mix through" (no child isolation); child mutes still apply.
+  const anySolo = !masterSolo && tracks.some(t => t.soloed);
   tracks.forEach((t, i) => { t.volNode.mute = t.muted || (anySolo && !t.soloed) || i >= activeSlots; });
 }
 
@@ -935,17 +993,21 @@ let loadedKey = null;
 let playMode = false; // auto-advance through setlist when a beat finishes
 let loadToken = 0;
 
+let setlistName = '';
 function saveSetlist(){
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(setlist)); } catch(e) { console.warn(e); }
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ version:2, name:setlistName, items:setlist })); } catch(e) { console.warn(e); }
 }
 
 function restoreSetlist(){
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    if(Array.isArray(raw)){
-      setlist = raw.filter(e => e && typeof e.date === 'string' && typeof e.beat === 'string' && e.beat.trim())
+    const items = Array.isArray(raw) ? raw : raw.items;
+    if(Array.isArray(items)){
+      setlist = items.filter(e => e && typeof e.date === 'string' && typeof e.beat === 'string' && e.beat.trim())
         .map(e => ({ date:e.date, beat:e.beat }));
     }
+    if(raw && !Array.isArray(raw) && typeof raw.name === 'string') setlistName = raw.name;
+    const nameEl = $('setlistName'); if(nameEl) nameEl.value = setlistName;
   } catch(e) { console.warn('Could not restore set list:', e); }
 }
 
@@ -1085,12 +1147,12 @@ function deckIsPlaying(d){ const a = deckPrimary(d); return !!(a && !a.paused); 
 function deckDuration(d){ const a = deckPrimary(d); const dur = a && isFinite(a.duration) && a.duration > 0 ? a.duration : (d.duration || 0); return dur; }
 function deckCurrentTime(d){ const a = deckPrimary(d); return (a && a.currentTime) || 0; }
 function deckAnySolo(d){ return deckParts(d).some(p => p.solo); }
-function deckStemAudible(d, p){ const anySolo = deckAnySolo(d); return !p.muted && (!anySolo || p.solo); }
+function deckStemAudible(d, p){ const anySolo = !masterSolo && deckAnySolo(d); return !p.muted && (!anySolo || p.solo); }
 function applyDeckStemVolumes(d){
   const parts = deckParts(d);
-  const anySolo = parts.some(p => p.solo);
+  const anySolo = !masterSolo && parts.some(p => p.solo);
   parts.forEach(p => {
-    const audible = !p.muted && (!anySolo || p.solo);
+    const audible = !masterMuted && !p.muted && (!anySolo || p.solo);
     p.audio.volume = audible ? Math.max(0, Math.min(1, (d.volume ?? 1) * (p.volume ?? 1))) : 0;
   });
 }
@@ -1853,22 +1915,47 @@ $('folderTabs').addEventListener('click', e => {
   if(btn && btn.dataset.folder) selectFolder(btn.dataset.folder);
 });
 
-function toggleSetlist(force){
-  const panel = $('setlistPanel');
-  const open = typeof force === 'boolean' ? force : !panel.classList.contains('open');
+const COLLAPSE_KEY = 'setlist-tool.collapse.v1';
+let collapseState = {};
+try { collapseState = JSON.parse(localStorage.getItem(COLLAPSE_KEY) || '{}') || {}; } catch(e){}
+function saveCollapseState(){ try { localStorage.setItem(COLLAPSE_KEY, JSON.stringify(collapseState)); } catch(e){} }
+function setPanelOpen(panelId, open, persist = true){
+  const panel = $(panelId); if(!panel) return;
   panel.classList.toggle('open', open);
-  $('setlistBody').hidden = !open;
-  $('setlistToggle').setAttribute('aria-expanded', String(open));
+  const bodyId = ({setlistPanel:'setlistBody', djPanel:'djBody', mixerPanel:'mixerBody', browserPanel:'browserBody'})[panelId] || (panelId+'Body');
+  const bodyEl = $(bodyId); if(bodyEl) bodyEl.hidden = !open;
+  const toggleId = ({setlistPanel:'setlistToggle', djPanel:'djToggle', mixerPanel:'mixerToggle', browserPanel:'browserToggle'})[panelId];
+  const toggle = toggleId ? $(toggleId) : null;
+  if(toggle) toggle.setAttribute('aria-expanded', String(open));
+  collapseState[panelId] = open;
+  if(persist) saveCollapseState();
 }
-$('setlistToggle').addEventListener('click', e => {
-  if(e.target.closest('.head-actions')) return;
-  toggleSetlist();
-});
-$('setlistToggle').addEventListener('keydown', e => {
-  if(e.target !== $('setlistToggle')) return;
-  if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); toggleSetlist(); }
-});
+function togglePanel(panelId){ setPanelOpen(panelId, !$(panelId).classList.contains('open')); }
+function toggleSetlist(force){ setPanelOpen('setlistPanel', typeof force === 'boolean' ? force : !$('setlistPanel').classList.contains('open')); }
+function bindCollapsiblePanels(){
+  const specs = [
+    { id:'setlistPanel', toggle:'setlistToggle', defaultOpen:false },
+    { id:'djPanel',      toggle:'djToggle',      defaultOpen:true  },
+    { id:'mixerPanel',   toggle:'mixerToggle',   defaultOpen:true  },
+    { id:'browserPanel', toggle:'browserToggle', defaultOpen:true  },
+  ];
+  for(const s of specs){
+    setPanelOpen(s.id, s.id in collapseState ? !!collapseState[s.id] : s.defaultOpen, false);
+    const toggle = $(s.toggle);
+    if(!toggle) continue;
+    toggle.addEventListener('click', e => {
+      if(e.target.closest('.head-actions, input, select, button:not(.collapse-toggle)')) return;
+      togglePanel(s.id);
+    });
+    toggle.addEventListener('keydown', e => {
+      if(e.target !== toggle) return;
+      if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); togglePanel(s.id); }
+    });
+  }
+}
+bindCollapsiblePanels();
 $('beatFilter').addEventListener('input', renderBeatList);
+$('setlistName').addEventListener('input', e => { setlistName = e.target.value; saveSetlist(); });
 
 $('beatList').addEventListener('click', e => {
   const addBtn = e.target.closest('.add-beat');
@@ -1978,12 +2065,17 @@ $('clearSetBtn').addEventListener('click', () => {
 });
 
 $('exportSetBtn').addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify({ version:1, items:setlist }, null, 2)], { type:'application/json' });
+  const name = ($('setlistName')?.value || '').trim() || setlistName || 'setlist';
+  setlistName = name;
+  saveSetlist();
+  const safe = name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'') || 'setlist';
+  const blob = new Blob([JSON.stringify({ version:2, name, items:setlist }, null, 2)], { type:'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'setlist.json';
+  a.download = safe + '.json';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  setStatus(`Exported <span class="hi">${escapeHtml(name)}</span>. Put the JSON in <span class="mono">set lists/</span> and push to save it in the repo.`);
 });
 $('importBeatBtn').addEventListener('click', () => $('importAudioInput').click());
 $('importAudioInput').addEventListener('change', async e => {
@@ -1999,11 +2091,13 @@ document.addEventListener('drop', e => {
     importAudioFiles(e.dataTransfer.files);
   }
 });
-function applySetlistItems(items, label){
+function applySetlistItems(items, label, name){
   if(!Array.isArray(items)) throw new Error('Expected an array of set list items');
   const imported = items.filter(i => i && typeof i.date === 'string' && typeof i.beat === 'string' && i.beat.trim())
     .map(i => ({ date:i.date, beat:i.beat }));
   setlist = imported;
+  setlistName = (name && String(name).trim()) || String(label || '').replace(/\.json$/i,'') || '';
+  const nameEl = $('setlistName'); if(nameEl) nameEl.value = setlistName;
   setlistIndex = -1;
   playMode = false;
   clearAutoAdvance();
@@ -2011,7 +2105,7 @@ function applySetlistItems(items, label){
   renderSetlist();
   updateTransportButtons();
   const missing = imported.filter(i => !catalogByKey.has(beatKey(i.date, i.beat))).length;
-  setStatus(`Loaded <span class="ok">${imported.length} entries</span> from ${escapeHtml(label)}${missing ? ` <span class="warn">(${missing} not found in the audio folders — likely browser-only imports from another machine)</span>` : ''}.`);
+  setStatus(`Loaded <span class="ok">${imported.length} entries</span> from ${escapeHtml(setlistName || label)}${missing ? ` <span class="warn">(${missing} not found in the audio folders — likely browser-only imports from another machine)</span>` : ''}.`);
 }
 $('importSetBtn').addEventListener('click', () => $('importFileInput').click());
 $('importFileInput').addEventListener('change', async e => {
@@ -2019,7 +2113,7 @@ $('importFileInput').addEventListener('change', async e => {
   if(!file) return;
   try {
     const data = JSON.parse(await file.text());
-    applySetlistItems(Array.isArray(data) ? data : data.items, file.name);
+    applySetlistItems(Array.isArray(data) ? data : data.items, file.name, (!Array.isArray(data) && data && data.name) || file.name.replace(/\.json$/i,''));
   } catch(err) {
     setStatus(`<span class="warn">Import failed: ${err.message}</span>`);
   }
@@ -2032,7 +2126,10 @@ $('savedSetSelect').addEventListener('change', async e => {
     const resp = await fetch(file, { cache:'no-store' });
     if(!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const data = await resp.json();
-    applySetlistItems(Array.isArray(data) ? data : data.items, file);
+    const title = (data && !Array.isArray(data) && data.name)
+      || e.target.selectedOptions[0]?.textContent
+      || file.split('/').pop().replace(/\.json$/i, '');
+    applySetlistItems(Array.isArray(data) ? data : data.items, file, title);
   } catch(err) {
     setStatus(`<span class="warn">Could not load saved set list: ${err.message}</span>`);
   }
