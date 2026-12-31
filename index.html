@@ -127,16 +127,18 @@
   .nav-row button{flex:1;}
 
   .setlist-panel{margin-bottom:14px;}
-  .setlist-head,.panel-head.collapsible-head{display:flex;align-items:center;gap:10px;}
+  .setlist-head,.panel-head.collapsible-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
   .setlist-head{cursor:pointer;user-select:none;}
-  .setlist-head h2,.collapse-toggle h2{margin:0;}
+  .setlist-head h2,.collapse-toggle h2{margin:0;white-space:nowrap;}
   .collapse-toggle{display:inline-flex;align-items:center;gap:10px;background:transparent;border:0;padding:0;color:inherit;cursor:pointer;user-select:none;text-transform:none;letter-spacing:normal;}
   .collapse-toggle:hover:not(:disabled){background:transparent;border:0;color:inherit;}
   .collapse-toggle .arrow,.setlist-head .arrow{display:inline-block;font-size:12px;color:var(--accent);transition:transform .15s ease;width:14px;text-align:center;}
   .panel.open .arrow,.setlist-panel.open .arrow{transform:rotate(90deg);}
-  .setlist-head .head-actions,.panel-head .head-actions{margin-left:auto;}
+  .setlist-head .head-actions,.panel-head .head-actions{margin-left:auto;flex-wrap:wrap;gap:6px;}
   .setlist-body,.panel-body{margin-top:12px;}
-  .setlist-name{width:220px;max-width:38vw;background:var(--panel2);border:1px solid var(--line-hi);color:var(--text);padding:5px 9px;font-size:12px;border-radius:4px;outline:none;}
+  .setlist-name{flex:1 1 140px;width:220px;min-width:0;max-width:260px;background:var(--panel2);border:1px solid var(--line-hi);color:var(--text);padding:5px 9px;font-size:12px;border-radius:4px;outline:none;}
+  #savedSetSelect{max-width:180px;min-width:0;}
+  .vol-row{flex-wrap:wrap;}
   .setlist-name:focus{border-color:var(--accent-dim);}
   .master-global{gap:6px;}
   .master-global .muted{margin-right:2px;}
@@ -222,8 +224,26 @@
   .status .hi{color:var(--accent-bright);}
 
   @media (max-width:760px){
+    .app{padding:12px 10px;}
+    .panel,.transport-bar{padding:12px 10px;}
     .track{grid-template-columns:1fr;gap:9px;}
-    .transport-bar{justify-content:flex-start;}
+    .transport-bar{justify-content:flex-start;gap:10px;}
+    .transport-group,.transport-group.right{gap:6px;}
+    .now-playing{min-width:0;width:100%;max-width:none;}
+    .setlist-head{gap:8px;row-gap:8px;}
+    .setlist-head .setlist-name{flex:1 1 100%;max-width:none;width:100%;}
+    .setlist-head .head-actions,.panel-head .head-actions{margin-left:0;width:100%;justify-content:flex-start;}
+    #savedSetSelect{max-width:100%;}
+    .master-mute-solo{margin-left:0;}
+    .set-row{grid-template-columns:24px 1fr auto;grid-template-areas:"idx meta badge" ". actions actions" ". vol vol";row-gap:6px;}
+    .set-row .row-actions{justify-content:flex-end;flex-wrap:wrap;}
+    .set-row .set-vol input[type=range]{min-width:80px;}
+    .beat-row{grid-template-columns:30px 1fr auto;grid-template-areas:"num meta badge" ". actions actions";gap:8px;}
+    .beat-row .beat-num{grid-area:num;}
+    .beat-row .beat-meta{grid-area:meta;}
+    .beat-row .badge{grid-area:badge;}
+    .beat-row .row-actions{grid-area:actions;justify-content:flex-end;}
+    .collapse-toggle h2{white-space:normal;}
   }
 </style>
 </head>
@@ -280,7 +300,7 @@
       <input type="text" class="setlist-name" id="setlistName" placeholder="Set list name…" title="Name this set list (used for export filename)">
       <div class="head-actions">
         <button class="small primary" id="importBeatBtn" title="Import an audio file as a one-track beat">+ Import Beat</button>
-        <select id="savedSetSelect" class="small" title="Load a saved set list from the set lists/ folder" disabled style="max-width:180px;"><option value="">Saved Sets…</option></select>
+        <select id="savedSetSelect" class="small" title="Load a saved set list from the set lists/ folder" disabled><option value="">Saved Sets…</option></select>
         <button class="small" id="importSetBtn" title="Import a saved set list JSON">Import Set</button>
         <button class="small" id="exportSetBtn" disabled title="Export JSON (drop into set lists/ and push to save in repo)">Export</button>
         <button class="small danger" id="clearSetBtn" disabled>Clear</button>
@@ -461,7 +481,7 @@
   } catch(e){ /* ignore */ }
 })();
 
-const APP_VERSION = '2026-12-30h';
+const APP_VERSION = '2026-12-30i';
 try { document.getElementById('appVersion').textContent = 'v' + APP_VERSION; } catch(e){}
 
 // =========================================================================
