@@ -481,7 +481,7 @@
   } catch(e){ /* ignore */ }
 })();
 
-const APP_VERSION = '2026-12-30i';
+const APP_VERSION = '2026-12-30j';
 try { document.getElementById('appVersion').textContent = 'v' + APP_VERSION; } catch(e){}
 
 // =========================================================================
@@ -557,20 +557,43 @@ let loopDuration = 0;
 let waveformData = null; // Float32Array of peaks, length = canvas pixel width
 
 // ---------- Audio graph & track strips ----------
+// Lazy FX chains: Tone.Reverb generates an impulse response with an
+// OfflineAudioContext on construction. Creating 6 of those at startup can
+// exhaust mobile audio resources, so delay/reverb are built only if enabled.
 function makeFxChain(){
   const filter = new Tone.Filter(20000, 'lowpass');
-  const delay = new Tone.FeedbackDelay('8n', 0.35);
-  delay.wet.value = 0;
-  const reverb = new Tone.Reverb({ decay: 3, wet: 0 });
-  return { filter, delay, reverb };
+  const chain = { filter, delay:null, reverb:null, output:filter, downstream:null };
+  chain.connect = dest => { chain.downstream = dest; chain.output.connect(dest); };
+  chain.enable = (fxName, on) => {
+    if(fxName === 'filter'){
+      filter.frequency.value = on ? 800 : 20000;
+      return;
+    }
+    const key = fxName === 'delay' ? 'delay' : 'reverb';
+    if(on && !chain[key]){
+      const node = key === 'delay'
+        ? Object.assign(new Tone.FeedbackDelay('8n', 0.35), { wet: 0 })
+        : new Tone.Reverb({ decay: 3, wet: 0 });
+      const prev = chain.output;
+      const dest = chain.downstream;
+      try { prev.disconnect(dest); } catch(e){}
+      prev.connect(node);
+      if(dest) node.connect(dest);
+      chain[key] = node;
+      chain.output = node;
+    }
+    if(chain[key]) chain[key].wet.value = on ? (key === 'delay' ? 0.35 : 0.4) : 0;
+  };
+  return chain;
 }
+
+// Give the audio clock a bit more headroom on slower/mobile devices.
+try { Tone.getContext().lookAhead = 0.2; } catch(e){}
 
 const masterVolNode = new Tone.Volume(0).toDestination();
 const masterFx = makeFxChain();
 const setlistGainNode = new Tone.Gain(1); // per-beat setlist volume (0..8 = 0..800%)
-masterFx.filter.connect(masterFx.delay);
-masterFx.delay.connect(masterFx.reverb);
-masterFx.reverb.connect(setlistGainNode);
+masterFx.connect(setlistGainNode);
 setlistGainNode.connect(masterVolNode);
 const masterInput = masterFx.filter;
 
@@ -619,28 +642,20 @@ function buildTrackUI(i){
   return el;
 }
 
-function applyFxToggle(fxNode, fxName, on){
-  if(fxName === 'filter') fxNode.filter.frequency.value = on ? 800 : 20000;
-  if(fxName === 'delay')  fxNode.delay.wet.value = on ? 0.35 : 0;
-  if(fxName === 'reverb') fxNode.reverb.wet.value = on ? 0.4 : 0;
-}
-
 for(let i=0;i<NUM_TRACKS;i++){
   $('tracks').appendChild(buildTrackUI(i));
   const volNode = new Tone.Volume(0);
   const fx = makeFxChain();
   volNode.connect(fx.filter);
-  fx.filter.connect(fx.delay);
-  fx.delay.connect(fx.reverb);
-  fx.reverb.connect(masterInput);
+  fx.connect(masterInput);
 
-  tracks.push({ player:null, volNode, fx, loaded:false, muted:false, soloed:false, duration:0 });
+  tracks.push({ source:null, buffer:null, volNode, fx, loaded:false, muted:false, soloed:false, duration:0 });
 
   $(`vol${i}`).addEventListener('input', e => { volNode.volume.value = parseFloat(e.target.value); });
   document.querySelectorAll(`#fxRow${i} .fx-toggle`).forEach(btn => {
     btn.addEventListener('click', () => {
       btn.classList.toggle('on');
-      applyFxToggle(fx, btn.dataset.fx, btn.classList.contains('on'));
+      fx.enable(btn.dataset.fx, btn.classList.contains('on'));
     });
   });
   $(`mute${i}`).addEventListener('click', e => {
@@ -662,7 +677,7 @@ for(let i=0;i<NUM_TRACKS;i++){
   btn.dataset.fx = fxName;
   btn.addEventListener('click', () => {
     btn.classList.toggle('on');
-    applyFxToggle(masterFx, fxName, btn.classList.contains('on'));
+    masterFx.enable(fxName, btn.classList.contains('on'));
   });
   $('masterFx').appendChild(btn);
 });
@@ -692,32 +707,45 @@ function setTrackLabel(i, text, loaded){
   document.querySelectorAll('.track')[i].classList.toggle('armed', !!loaded);
 }
 
+function stopAllStemPlayers(){
+  tracks.forEach(t => {
+    if(t.source){
+      try { t.source.stop(); t.source.dispose(); } catch(e) {}
+      t.source = null;
+    }
+  });
+}
+
 function disposeTrack(i, label){
   const t = tracks[i];
-  if(t.player){
-    try { t.player.unsync(); t.player.dispose(); } catch(e) { console.warn(e); }
-    t.player = null;
+  if(t.source){
+    try { t.source.stop(); t.source.dispose(); } catch(e) { console.warn(e); }
+    t.source = null;
+  }
+  if(t.buffer){
+    try { t.buffer.dispose(); } catch(e) {}
+    t.buffer = null;
   }
   t.loaded = false;
   t.duration = 0;
   setTrackLabel(i, label || 'waiting…', false);
 }
 
+// Download/decode one stem at a time so peak memory stays low on mobile.
 async function loadTrack(i, url, name){
   const t = tracks[i];
+  disposeTrack(i, 'loading…');
   try {
-    if(t.player){ t.player.unsync(); t.player.dispose(); t.player = null; }
-    const player = new Tone.Player({ url, loop:true, playbackRate: currentPlaybackRate }).connect(t.volNode);
-    await Tone.loaded();
-    t.player = player;
+    const buffer = new Tone.Buffer();
+    await buffer.load(url);
+    if(!buffer.loaded || !buffer.duration) throw new Error('Empty audio buffer');
+    t.buffer = buffer;
+    t.duration = buffer.duration;
     t.loaded = true;
-    t.duration = player.buffer ? player.buffer.duration : 0;
     setTrackLabel(i, name, true);
   } catch(err) {
     console.error(`Failed to load stem ${i+1} from ${name}:`, err);
-    t.loaded = false;
-    t.duration = 0;
-    setTrackLabel(i, `Error: ${name || 'unknown'}`, false);
+    disposeTrack(i, `Error: ${name || 'unknown'}`);
     throw err;
   }
 }
@@ -1187,19 +1215,6 @@ function makeDeck(i){
   audio.preload = 'auto';
   const d = { i, audio, key:null, title:'—', sub:'Load a setlist track', duration:0, rate:1, volume:1, itemVolume:1, setItemIdx:-1, cuePoint:0, loop:false, sinkId:'', blobUrl:null, stems:[], ctx:null, deckGain:null };
 
-  // Chrome/Edge support AudioContext.setSinkId(), so we can route each deck's
-  // output device AND apply Web Audio gain above 100% (HTMLAudioElement.volume caps at 1).
-  // Other browsers keep the direct HTMLAudioElement path with volume capped at 100%.
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  if(Ctx && typeof Ctx.prototype.setSinkId === 'function'){
-    try {
-      const ctx = new Ctx();
-      const gain = ctx.createGain();
-      gain.connect(ctx.destination);
-      d.ctx = ctx;
-      d.deckGain = gain;
-    } catch(e){ console.warn('Deck audio context unavailable', e); }
-  }
   audio.addEventListener('loadedmetadata', () => { d.duration = audio.duration || 0; renderDeck(i); });
   audio.addEventListener('timeupdate', () => renderDeckProgress(i));
   audio.addEventListener('ended', () => { d.cuePoint = 0; renderDeck(i); updateTransportButtons(); });
@@ -1212,6 +1227,24 @@ function makeDeck(i){
     setStatus(`<span class="warn">Deck ${i===0?'A':'B'} could not play this audio${err ? ` (code ${err.code})` : ''}.</span>`);
   });
   return d;
+}
+
+// Chrome/Edge support AudioContext.setSinkId(), so we can route each deck's
+// output device AND apply Web Audio gain above 100% (HTMLAudioElement.volume caps at 1).
+// Created lazily on first deck load so startup uses just one AudioContext on phones.
+function ensureDeckContext(d){
+  if(d.ctx) return d.ctx;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if(!Ctx || typeof Ctx.prototype.setSinkId !== 'function') return null;
+  try {
+    const ctx = new Ctx();
+    const gain = ctx.createGain();
+    gain.connect(ctx.destination);
+    d.ctx = ctx;
+    d.deckGain = gain;
+    if(d.sinkId && typeof ctx.setSinkId === 'function') ctx.setSinkId(d.sinkId).catch(e => console.warn('setSinkId failed', e));
+  } catch(e){ console.warn('Deck audio context unavailable', e); }
+  return d.ctx;
 }
 
 function fmtTime(sec){
@@ -1455,6 +1488,7 @@ async function loadDeck(i, key, { autoplay=false, itemIdx=-1 } = {}){
   const entries = (c.stems || []).map((url, idx) => url ? ({ url, name: (c.names && c.names[idx]) || `Track ${idx+1}` }) : null).filter(Boolean);
   if(!entries.length){ setStatus('<span class="warn">No audio file found for this entry.</span>'); return; }
   const wasPlaying = deckIsPlaying(d);
+  ensureDeckContext(d);
 
   // stop and clear previous
   deckParts(d).forEach(p => { try { p.audio.pause(); } catch(e) {} });
@@ -1516,6 +1550,7 @@ async function loadDeck(i, key, { autoplay=false, itemIdx=-1 } = {}){
 async function playDeckInternal(d){
   const parts = deckParts(d);
   if(!parts.length) return;
+  ensureDeckContext(d);
   if(d.ctx && d.ctx.state === 'suspended'){
     try { await d.ctx.resume(); } catch(e){ console.warn('AudioContext resume failed', e); }
   }
@@ -1565,7 +1600,7 @@ function cueDeck(i){
 async function applyDeckOutput(i, sinkId){
   const d = decks[i];
   d.sinkId = sinkId || '';
-  if(d.ctx && typeof d.ctx.setSinkId === 'function'){
+  if(ensureDeckContext(d) && typeof d.ctx.setSinkId === 'function'){
     try { await d.ctx.setSinkId(d.sinkId); return; }
     catch(err){
       console.warn('AudioContext.setSinkId error', err);
@@ -1628,10 +1663,10 @@ function clearAutoAdvance(){
 function scheduleAutoAdvance(){
   clearAutoAdvance();
   if(isDjMode() || !playMode || !playing || setlist.length === 0) return;
-  const dur = effectiveDuration() / currentPlaybackRate;
+  const dur = effectiveDuration() / Math.max(0.1, currentPlaybackRate);
   if(!dur) return;
   const now = Tone.Transport.seconds;
-  const fireAt = Math.max(now + 0.05, dur - 0.02);
+  const fireAt = now + Math.max(0.05, dur - (now % dur) - 0.02);
   autoAdvanceId = Tone.Transport.scheduleOnce(() => {
     autoAdvanceId = null;
     advanceSetlist(1, true);
@@ -1686,7 +1721,9 @@ async function loadBeatByKey(key, { index = -1, autoPlay = true, mode = false } 
   if(!c){ setStatus('<span class="warn">That beat could not be found. Try Refresh or re-import it.</span>'); return; }
   const token = ++loadToken;
   clearAutoAdvance();
+  clearStemLoopSchedule();
   Tone.Transport.stop();
+  stopAllStemPlayers();
   playing = false;
 
   activeSlots = beatSlots(c);
@@ -1711,20 +1748,18 @@ async function loadBeatByKey(key, { index = -1, autoPlay = true, mode = false } 
   renderSetlist();
   setStatus(`Loading <span class="hi">${escapeHtml(c.date)} — ${escapeHtml(beatTitle(c))}</span>…`);
 
-  const promises = [];
   for(let i=0;i<activeSlots;i++){
+    if(token !== loadToken) return; // a newer load took over
     const url = c.stems[i];
     if(!url){
       disposeTrack(i, 'not recorded');
       continue;
     }
-    promises.push(loadTrack(i, url, c.names[i] || url));
+    try { await loadTrack(i, url, c.names[i] || url); }
+    catch(err){ console.error(`Stem ${i+1} failed:`, err); }
+    if(token !== loadToken) return;
   }
-  const results = await Promise.allSettled(promises);
 
-  if(token !== loadToken) return; // a newer load took over
-
-  results.forEach((r, i) => { if(r.status === 'rejected') console.error(`Stem ${i+1} failed:`, r.reason); });
   const loaded = tracks.slice(0, activeSlots).filter(t => t.loaded).length;
   if(loaded === 0){
     updateNowPlaying();
@@ -1742,6 +1777,7 @@ async function loadBeatByKey(key, { index = -1, autoPlay = true, mode = false } 
   updateNowPlaying();
   const unit = activeSlots === 1 ? 'track' : 'stems';
   setStatus(`${loaded}/${activeSlots} ${unit} loaded for <span class="hi">${escapeHtml(c.date)} — ${escapeHtml(beatTitle(c))}</span>.`);
+  scheduleStemLoop(0);
   if(autoPlay) await startPlayback();
 }
 
@@ -1756,8 +1792,8 @@ function computeWaveform(){
   const width = Math.max(100, Math.round(canvas.getBoundingClientRect().width));
   const peaks = new Float32Array(width);
   const buffers = tracks.slice(0, activeSlots)
-    .filter(t => t.loaded && t.player && t.player.buffer && t.player.buffer.loaded)
-    .map(t => t.player.buffer.get())
+    .filter(t => t.loaded && t.buffer && t.buffer.loaded)
+    .map(t => t.buffer.get())
     .filter(Boolean);
   if(loopDuration > 0 && buffers.length){
     for(const buf of buffers){
@@ -1835,11 +1871,75 @@ function drawWaveform(){
   ctx.fillRect(Math.min(cssW - 8, eX - 4), 0, 8, 10);
 
   if(playing && loopDuration > 0){
-    const pos = loopRegion.start + Tone.Transport.seconds * currentPlaybackRate;
+    const period = effectiveDuration() / Math.max(0.1, currentPlaybackRate);
+    const frac = period > 0 ? (Tone.Transport.seconds % period) / period : 0;
+    const pos = loopRegion.start + frac * effectiveDuration();
     const pX = Math.max(0, Math.min(cssW, (pos / loopDuration) * cssW));
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(Math.min(cssW - 1, pX), 0, 1.5, cssH);
   }
+}
+
+// All stems play on one shared loop clock. Each stem loops over its own natural
+// duration (which is a multiple of the bar length for RC-505 dumps), starting at
+// the phase matching loopRegion.start. Every loop iteration restarts every stem
+// at its exact phase, so stems of different lengths never drift apart and no
+// sub-millisecond loop points are ever created.
+function startStemIteration(when, audioStart, audioLen){
+  const rate = Math.max(0.1, currentPlaybackRate);
+  const contextLen = audioLen / rate;
+  tracks.slice(0, activeSlots).forEach(t => {
+    if(!t.buffer || !t.loaded || !t.duration) return;
+    // Mute the previous iteration at the exact boundary in case its stop timer was delayed.
+    if(t.source){ try { t.source.stop(when); } catch(e) {} }
+    const src = new Tone.BufferSource({
+      url: t.buffer,
+      loop: true,
+      loopStart: 0,
+      loopEnd: t.duration,
+      playbackRate: rate,
+      fadeIn: 0.004,
+      fadeOut: 0.004,
+    }).connect(t.volNode);
+    const offset = ((audioStart % t.duration) + t.duration) % t.duration;
+    src.onended = () => { try { src.dispose(); } catch(e) {} if(t.source === src) t.source = null; };
+    try {
+      // Duration stops the looping source after exactly one loop iteration.
+      src.start(when, offset, Math.max(0.01, contextLen - 0.008));
+      t.source = src;
+    } catch(e){ console.warn('Stem start error:', e); try { src.dispose(); } catch(_) {} }
+  });
+}
+
+let loopEventId = null;
+function clearStemLoopSchedule(){
+  if(loopEventId !== null){
+    try { Tone.Transport.clear(loopEventId); } catch(e) {}
+    loopEventId = null;
+  }
+}
+
+function scheduleStemLoop(firstTime = 0){
+  clearStemLoopSchedule();
+  const len = effectiveDuration();
+  if(len <= 0 || !tracks.slice(0, activeSlots).some(t => t.loaded)) return;
+  const period = len / Math.max(0.1, currentPlaybackRate);
+  loopEventId = Tone.Transport.scheduleRepeat(time => {
+    startStemIteration(time, loopRegion.start, len);
+  }, period, firstTime);
+}
+
+function seekLoop(secs){
+  const len = effectiveDuration();
+  const rate = Math.max(0.1, currentPlaybackRate);
+  const period = len / rate;
+  secs = Math.max(0, Math.min(Math.max(0, period - 0.01), secs));
+  Tone.Transport.seconds = secs;
+  if(playing){
+    startStemIteration(Tone.now(), loopRegion.start + secs * rate, Math.max(0.01, len - secs * rate));
+    scheduleStemLoop(secs + period);
+  }
+  scheduleAutoAdvance();
 }
 
 function setLoopRegion(start, end, { persist = true } = {}){
@@ -1848,13 +1948,6 @@ function setLoopRegion(start, end, { persist = true } = {}){
   start = Math.max(0, Math.min(loopDuration - minLen, Number(start) || 0));
   end = Math.min(loopDuration, Math.max(start + minLen, Number(end) || loopDuration));
   loopRegion = { start, end };
-  tracks.slice(0, activeSlots).forEach(t => {
-    if(t.player && t.loaded && t.player.buffer && t.player.buffer.duration){
-      const dur = t.player.buffer.duration;
-      t.player.loopStart = Math.min(start, Math.max(0, dur - 0.001));
-      t.player.loopEnd = Math.min(end, dur);
-    }
-  });
   if(persist && loadedKey){
     loopSettings[loadedKey] = { start, end };
     saveLoopSettings();
@@ -1866,8 +1959,13 @@ function setLoopRegion(start, end, { persist = true } = {}){
   $('loopEndInput').value = end.toFixed(2);
   $('loopLengthVal').textContent = `${len.toFixed(2)} s`;
   $('loopInfo').textContent = `loop ${start.toFixed(2)}s – ${end.toFixed(2)}s · drag handles or type times`;
+  if(playing){
+    const rate = Math.max(0.1, currentPlaybackRate);
+    seekLoop((Tone.Transport.seconds * rate) % Math.max(0.01, effectiveDuration()) / rate);
+  } else {
+    scheduleStemLoop(0);
+  }
   drawWaveform();
-  scheduleAutoAdvance();
 }
 
 function waveXToTime(clientX){
@@ -1926,13 +2024,11 @@ async function startPlayback(){
   try {
     await Tone.start();
     clearAutoAdvance();
+    clearStemLoopSchedule();
     Tone.Transport.stop();
     Tone.Transport.position = 0;
-    tracks.forEach(t => {
-      if(t.player && t.loaded){
-        try { t.player.unsync(); t.player.sync().start(0); } catch(e) { console.warn(e); }
-      }
-    });
+    stopAllStemPlayers();
+    scheduleStemLoop(0);
     Tone.Transport.start('+0.1');
     playing = true;
     scheduleAutoAdvance();
@@ -1948,8 +2044,9 @@ async function startPlayback(){
 
 function stopPlayback(){
   clearAutoAdvance();
+  clearStemLoopSchedule();
   Tone.Transport.stop();
-  tracks.forEach(t => { if(t.player) t.player.unsync(); });
+  stopAllStemPlayers();
   playing = false;
   $('progressFill').style.width = '0%';
   updateTransportButtons();
@@ -2017,9 +2114,9 @@ async function advanceSetlist(delta, automatic=false){
 
 // progress bar
 function tickProgress(){
-  const dur = effectiveDuration() / currentPlaybackRate;
+  const dur = effectiveDuration() / Math.max(0.1, currentPlaybackRate);
   if(playing && dur > 0){
-    const pct = Math.min(100, Math.max(0, (Tone.Transport.seconds / dur) * 100));
+    const pct = Math.min(100, Math.max(0, ((Tone.Transport.seconds % dur) / dur) * 100));
     $('progressFill').style.width = pct + '%';
     drawWaveform();
   }
@@ -2181,23 +2278,27 @@ $('progressBar').addEventListener('click', e => {
   const dur = effectiveDuration() / currentPlaybackRate;
   if(!playing || !dur) return;
   const rect = e.currentTarget.getBoundingClientRect();
-  Tone.Transport.seconds = Math.min(dur - 0.05, Math.max(0, ((e.clientX - rect.left) / rect.width) * dur));
-  scheduleAutoAdvance();
+  const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+  seekLoop(pct * dur);
 });
 
+function setPlaybackRate(rate){
+  const oldRate = currentPlaybackRate;
+  const audioPos = Tone.Transport.seconds * oldRate;
+  currentPlaybackRate = rate;
+  tracks.forEach(t => { if(t.source) { try { t.source.playbackRate.value = rate; } catch(e) {} } });
+  if(playing && effectiveDuration() > 0) seekLoop(audioPos / rate);
+  else scheduleStemLoop(0);
+}
 $('tempoSlider').addEventListener('input', e => {
   const percent = parseFloat(e.target.value);
-  currentPlaybackRate = percent / 100;
   $('tempoVal').textContent = `${percent}%`;
-  tracks.forEach(t => { if(t.player) t.player.playbackRate = currentPlaybackRate; });
-  scheduleAutoAdvance();
+  setPlaybackRate(percent / 100);
 });
 $('resetSpeedBtn').addEventListener('click', () => {
   $('tempoSlider').value = 100;
   $('tempoVal').textContent = '100%';
-  currentPlaybackRate = 1.0;
-  tracks.forEach(t => { if(t.player) t.player.playbackRate = 1.0; });
-  scheduleAutoAdvance();
+  setPlaybackRate(1.0);
 });
 $('masterVol').addEventListener('input', e => {
   const db = parseFloat(e.target.value);
@@ -2328,7 +2429,6 @@ const MIDI_CC_MAP = {
   reverbKnobs: [49,50,51,52,53],
   faders:      [77,78,79,80,81,82]
 };
-let reverbDebounce = {};
 function ccToRange(value, min, max){ return min + (value/127) * (max - min); }
 
 function handleMidiCC(cc, value){
@@ -2357,16 +2457,14 @@ function handleMidiCC(cc, value){
     }
     const delayIdx = MIDI_CC_MAP.delayKnobs.indexOf(cc);
     if(delayIdx !== -1 && tracks[delayIdx]){
+      tracks[delayIdx].fx.enable('delay', true);
       tracks[delayIdx].fx.delay.feedback.value = ccToRange(value, 0, 0.9);
       return;
     }
     const reverbIdx = MIDI_CC_MAP.reverbKnobs.indexOf(cc);
     if(reverbIdx !== -1 && tracks[reverbIdx]){
+      tracks[reverbIdx].fx.enable('reverb', true);
       tracks[reverbIdx].fx.reverb.decay = ccToRange(value, 0.1, 8);
-      clearTimeout(reverbDebounce[reverbIdx]);
-      reverbDebounce[reverbIdx] = setTimeout(() => {
-        try { tracks[reverbIdx].fx.reverb.generate(); } catch(err) { console.warn(err); }
-      }, 150);
     }
   } catch(err) {
     console.error('MIDI handler error:', err);
